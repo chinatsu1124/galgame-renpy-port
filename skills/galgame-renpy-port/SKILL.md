@@ -1,0 +1,92 @@
+---
+name: galgame-renpy-port
+description: 把 Galgame / 视觉小说从原引擎（QLiE、KiriKiri Z / KAG / KAGEX、Entis GLS / Cotopha，以及其他未知引擎）转译成原生 Ren'Py 工程，并在网页、电脑、手机上发布。覆盖解包、文件名还原、反编译系统脚本、写《引擎语义》、剧本生成器 + 运行时、原版界面复刻、对照原版验收、Ren'Py 多平台 / 网页打包。Use when porting a visual novel / galgame to Ren'Py, converting engine scripts (QLiE .s/.b ABMP, KiriKiri XP3 / TJS2 / PSB .scn / TLG, Entis NOA / CSX), building a scenario generator, or debugging Ren'Py port issues such as layout offsets, transitions, web memory, save pickling.
+---
+
+# Galgame → Ren'Py 移植
+
+经验来源：三种引擎、八部作品的完整移植——QLiE（同一系列 6 部，1280×720 / 1080p）、Entis GLS / Cotopha（800×600）、KiriKiri Z + KAGEX（1280×720，四语言，PSB 剧本）。
+目标始终是**转译成原生 Ren'Py**（label / say / ATL / Screen Language），不在 Ren'Py 里写原引擎的解释器，也不把原引擎编译到 Web。
+
+> 只用于你拥有、并已获得移植 / 发布许可的作品。不要分发游戏素材、解包密钥或原版可执行文件。
+
+## 红线（每个阶段都适用）
+
+1. **先找证据再动手**：画面不对时按「原版脚本命令 → 素材本身 → 系统脚本反编译 → 原版截图」的顺序查。不要看着截图猜坐标。
+2. **生成产物不手改**：剧本 `.rpy` 由生成器产出，修问题改生成器或运行时再重新生成。删 `.rpy` 时连同 `.rpyc` 一起删（Ren'Py 会加载孤立的 `.rpyc`）。
+3. **运行时状态必须能进存档**：只放 dict / list / 数字 / 字符串和模块级类。ATL `function` 不能是闭包，否则存档时 pickle 失败。
+4. **不接管用户的屏幕**：原版和移植版的截图、冒烟都在屏幕外窗口或无头环境里跑，用 PostMessage / PrintWindow，不动鼠标、不抢焦点（`scripts/common/`）。
+5. **默认不运行原版 exe**：能静态解包就静态解包。确实需要运行（运行时解密、对照截图）时，先确认许可，并且只在后台跑。
+6. **会改用户偏好的冒烟要还原**：先深拷贝 `_preferences`，结束时写回；存档用临时档位，测完删掉。
+7. **验收标准是肉眼看不出差别**：和原版并排看一致即可，不追求逐像素一致，也不为肉眼看不出的差异花时间。
+
+## 流程总览
+
+| 阶段 | 产出 | 详见 |
+|---|---|---|
+| 0. 立项 | 许可、版本选择（哪一版的文本 / 素材）、语言、R18 处理、能否运行原版 | 下文 |
+| 1. 识别引擎、解包 | 全部封包解出；文件名尽量还原；清点格式 | [references/new-engine.md](references/new-engine.md)、各引擎参考 |
+| 2. 读懂引擎 | 反编译系统脚本，写成《引擎语义.md》（模板 [templates/引擎语义.md](templates/引擎语义.md)） | 各引擎参考 |
+| 3. 素材转换 | WebP / OGG / WebM、ASCII 文件名、元数据 json | [references/assets.md](references/assets.md) |
+| 4. 生成器 + 运行时 | `gen_renpy.py` → `game/scenario/*.rpy` + 各语言 tl；运行时 `.rpy` 执行演出语义 | [references/generator-runtime.md](references/generator-runtime.md) |
+| 5. 原版界面 | 对话框、标题、存读档、设置、鉴赏，用原版素材和坐标 | [references/ui.md](references/ui.md) |
+| 6. 验证 | lint → 冒烟 → 全剧本爬行 → 存读档往返 → 对照原版截图 | [references/verification.md](references/verification.md) |
+| 7. 打包发布 | 各平台包、网页版、图标、签名 | [references/packaging-web.md](references/packaging-web.md) |
+
+Ren'Py 本身的坑集中在 [references/renpy-pitfalls.md](references/renpy-pitfalls.md)，任何阶段遇到「Ren'Py 表现和预期不一样」先查它。
+
+## 阶段 0：立项时要问清的事
+
+- **许可**：是否已获移植 / 分发许可；R18 内容要不要，用哪个来源（有些官方版的 R18 只有光修正）。
+- **数据来源**：同一作品常有多个版本（原版、复刻版、官方中文、民间汉化、Steam 多语言版）。选定**一个**作为剧本和素材的主来源，其他只作参考，避免混用。
+- **语言**：要哪些语言、默认哪一种；字幕图、名牌图这类图片文字也要按语言准备。
+- **字体**：对白用开源字体（思源黑体等），按实际用到的字裁子集；不要分发系统自带的商业字体。
+- **运行原版**：能不能运行原版 exe 来截图对照（决定阶段 6 能否逐帧对位）。
+
+## 阶段 1：识别引擎与解包
+
+1. 看文件特征识别引擎（[references/new-engine.md](references/new-engine.md) 有特征表）：
+   QLiE = `GameData/*.pack`（尾部 `FilePackVer`）；KiriKiri = `*.xp3` + `*.tjs` / `*.ks` / `*.scn`；Entis = `*.noa` + `*.csx`。
+2. 先用现成工具（GARbro、arc_unpacker、引擎专用 dump 工具），解不开再自己按 exe 反编译写解包器。
+3. **文件名还原**：加密封包常常只存哈希。字典来源依次是剧本里出现的全部字符串（加常见扩展名）、命名规律展开（立绘 `<基名>_<档>_<图层号>`、CG 加 `large_` / `thum_` 前缀）、UI 布局表里的文件名列。还原不了的按内容和引用关系认。
+4. 清点：统计各类格式和数量，标出私有格式（TLG、DPNG、ERI、ABMP……）。
+
+## 阶段 2：先写《引擎语义》再写代码
+
+这是三次移植里返工最少的做法。用模板 [templates/引擎语义.md](templates/引擎语义.md)，每一条都写明出处（反编译函数、脚本行号）。至少要覆盖：
+
+- **执行模型**：一句台词由哪几条命令组成；画面命令是立刻生效，还是先改状态、等下一次刷新或下一句才统一落地。
+- **过渡是同步还是异步**：文字是否等过渡结束才出现（KAGEX envupdate、Entis 换 CG 时会等；只换立绘时不等）。
+- **坐标语义**：锚点是中心、左上还是底中心；y 轴方向；透视 / 缩放怎么换算；层级数字越大越靠前还是越小越靠前。
+- **缓动方向**：原版的「加速度 > 0」对应 Ren'Py 的哪条曲线（Ren'Py 的 `easein` 是先快后慢，`easeout` 是先慢后快，名字容易用反）。
+- **存档与回滚**：原版存的是什么状态，读档时怎么重建（KAGEX `.scn` 每行自带完整状态快照）。
+- 声音通道、自动模式时长、快进时哪些演出被跳过、各界面的弹出动画。
+
+拿不准的语义先做一个最小 demo，和原版截图比对后再推广。
+
+## 阶段 3–5 要点
+
+- **生成器和运行时分工**：生成器只做翻译（命令 → 运行时调用 + `say`），每句台词带固定 id（`id line_123` 之类），各语言用 `translate` 块按同一 id 对上；演出语义放在运行时 `.rpy`，生成器不写死具体某一章的特例。
+- **状态驱动**：引擎是「对象 + 属性」模型的（QLiE、KAGEX），运行时维护对象表，每次更新计算目标画面再 `show` / `with`；不要把每条命令硬翻成一行 ATL。
+- **原版界面**：所有界面直接用原版的图片和坐标（从布局文件 / 反编译读，不要量截图）。`button:` 一律写 `padding (0, 0)`。
+- **素材按需**：`game/` 下只放剧本实际引用的素材；文件名转 ASCII（原名保留在映射 json 里）。
+
+## 阶段 6：验证（每次改动后）
+
+按成本从低到高：Ren'Py lint（Windows 上用 SDK 自带 python 跑 `renpy.py <工程> lint`，`renpy.exe lint` 不输出任何内容）→ 离屏 GL 冒烟（`scripts/common/gl_run.py`）→ 全剧本爬行（快进跑遍每个 label，只看异常）→ 存读档往返 → 指定句子截图和原版并排对照。详见 [references/verification.md](references/verification.md)。
+
+## 阶段 7：打包发布
+
+网页版最容易出问题：按需下载规则（语音放在 `game/audio/voice/` 时默认会被当成音乐、永不释放内存）、`game.zip` 体积、网页视频不能用 `nearest False`。详见 [references/packaging-web.md](references/packaging-web.md)。
+安卓签名：同一作品发布后**永远不要换签名密钥**，否则用户无法覆盖安装；新作品第一次发布时生成密钥并立刻做离线备份。
+
+## 移植结束后
+
+做一次复盘：把这次新踩的坑写回本 skill 对应的参考文件（引擎专属 → `engine-*.md`，Ren'Py 通用 → `renpy-pitfalls.md`）。
+
+## 文件索引
+
+- 引擎参考：[engine-qlie.md](references/engine-qlie.md)、[engine-kirikiri.md](references/engine-kirikiri.md)、[engine-entis.md](references/engine-entis.md)、[new-engine.md](references/new-engine.md)（未知引擎怎么下手）
+- 通用参考：[assets.md](references/assets.md)、[generator-runtime.md](references/generator-runtime.md)、[ui.md](references/ui.md)、[verification.md](references/verification.md)、[packaging-web.md](references/packaging-web.md)、[renpy-pitfalls.md](references/renpy-pitfalls.md)
+- 模板：[templates/引擎语义.md](templates/引擎语义.md)、[templates/移植进度总览.md](templates/移植进度总览.md)、[templates/progressive_download.txt](templates/progressive_download.txt)
+- 脚本：[scripts/README.md](scripts/README.md)

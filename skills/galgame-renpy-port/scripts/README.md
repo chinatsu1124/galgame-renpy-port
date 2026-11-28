@@ -1,0 +1,20 @@
+# 脚本
+
+都是 Python 3 单文件工具，只依赖标准库和 Pillow（`tlg.py` 另需编译一个小的 C 扩展）。从具体移植工程里抽出，**换作品时先读一遍文件头注释**：有些常量（地址、版本矩阵）是按当时那部作品实测的。
+
+| 目录 | 文件 | 用途 |
+|---|---|---|
+| `common/` | `gl_run.py` | 离屏 GL 冒烟启动器（Windows）：窗口放屏幕外、不抢焦点，`KEY=VAL` 作为环境变量传给游戏；需设置 `RENPY_SDK` |
+| | `win_bg_probe.py` | 在后台运行原版 exe 截图：窗口挪到屏幕外、PostMessage 输入、PrintWindow 截图，`--vsize` 按虚拟分辨率换算点击坐标 |
+| `kirikiri/` | `psb.py` | PSB / MDF 读取（KAGEX `.scn`、`.psb`、`.pimg`）→ Python 对象 |
+| | `tlg.py` + `native/tlg5.c` | TLG5 → PIL 图像（`gcc -O2 -shared -fPIC -o native/libtlg5.so native/tlg5.c`） |
+| `entis/` | `noa.py` | Entis ERISA-Archive（`.noa`）列表 / 解包（无加密条目） |
+| | `cosasm.py` | cotopha_decompiler 导出的伪汇编 → 场景 IR |
+| | `csx.py` | 不运行引擎读取 Cotopha `.csx` 里的图像引用（指令分派地址需按目标 exe 重新确认） |
+| `qlie/` | `qlie_unpack_v1.py` / `v3.py` / `v31.py` | QLiE FilePackVer 1.0·2.0 / 3.0 / 3.1 解包 |
+| | `inspect_abmp.py`、`dump_b_timeline.py` | ABMP（`.b`）结构解析、动画时间轴导出 |
+| | `dpng.py`、`normalize_dpng.py` | DPNG 分块图片 → 标准 PNG（原地转换） |
+| `renpy_web/` | `patch_web_cache.py` | 替换 Ren'Py 网页版的 service worker：初始包和按需下载的素材存进 Cache Storage，条件请求确认 |
+| | `patch_web_index_ios.py` | 网页版 index.html 的 iOS 修正：主屏幕布局、不透明图标、短名 |
+
+解包工具只读取你本地已拥有的游戏数据；不包含、也不要提交任何作品的密钥或素材。

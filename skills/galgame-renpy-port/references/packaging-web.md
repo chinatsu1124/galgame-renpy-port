@@ -1,0 +1,61 @@
+# 打包与网页版
+
+只写 Ren'Py 通用部分。服务器、CDN、站点同步等按各自项目的发布流程。
+
+## 版本与命名
+
+- 每次发版：`config.version` → 更新日志 → 进度总览；安卓 `numeric_version` 同步递增。
+- 文件名建议 `游戏名-v版本-平台.扩展名` + `SHA256SUMS.txt`。
+- 手机桌面只显示 5～6 个字：安卓 `android.json` 的 `name` 和 iOS「添加到主屏幕」名用短名；电脑窗口标题 / 网页 `<title>` 用完整 `config.name`。
+
+## 构建环境
+
+- WSL 下不要在 `/mnt/c` 上直接打包（9P 慢数倍）：先把工程和 SDK 增量同步到 ext4 暂存目录。
+- 两种图片规格：电脑 / iOS 源码包尽量原画质；网页 / 安卓用有损 WebP（q≈92）——安卓单 APK 约 2GB 上限，网页要省流量。可以在暂存副本里把 `*.png` 转成同名 WebP、`*.ogv` 转成同名 WebM：Ren'Py 按内容识别格式，脚本路径不用改。
+- iOS 没有官方打包时可以发「源码 zip」给 iOS 上的 Ren'Py 阅读器（如 Spark）：它不走 `build.classify`，开发脚本等排除项要单独列一份并和 `options.rpy` 保持一致。
+
+## 安卓
+
+- **签名密钥一旦发布就永远不换**：换了用户只能卸载重装（存档也没了）。新作品第一次打包时生成，立即离线备份；打包脚本找不到密钥时应报错停止，而不是自动生成新的。
+- 密钥和 SDK 路径必须纯 ASCII（中文 / 空格会让 Gradle 签名出错）。
+- 工程里的 `android.json` 保持 `update_keystores=false`，在暂存副本里改成 `true`（否则 Gradle「Cannot convert 'null' to File」）。
+- versionCode = max(时间戳, numeric_version)，保证递增。
+- **自适应图标**：只显示中间约 2/3 的圆 / 圆角区域。前景图把完整图标缩到 432 画布中间 288 的区域，背景纯色，带 logo 的图标也不会被裁。
+
+## 网页版（RenPyWeb）
+
+### 内存模型（读 SDK `renpy/webloader.py`、`launcher/game/web.rpy`）
+
+| 内容 | 位置 | 何时释放 |
+|---|---|---|
+| `game.zip`（脚本 + 未列入按需下载的文件） | 启动时整个读进 wasm 内存 | 不释放 |
+| 图片（按需下载） | 下载到内存文件系统 → 上传显卡 | 10 秒后删；解码缓存受 `config.image_cache_size_mb`（默认 400）限制 |
+| voice 类音频 | 同上 | 播放后约 120 秒删 |
+| **music 类音频** | 同上 | **永不删**（`config.web_unload_music` 默认 None） |
+| 视频 | 浏览器 `<video>` 直接流式播放 | 不占 wasm 内存 |
+| Service Worker 缓存 | 硬盘（Cache Storage） | 浏览器配额，不导致 OOM |
+
+结论：游戏总体积大不等于爆内存；真正的风险是 **game.zip 太大**、**被当成 music 的文件持续累积**、**单个场景的超大纹理**（手机 Safari 单页内存约 1～1.5GB）。
+
+### `progressive_download.txt`（放在工程根目录）
+
+- 没有这个文件时 SDK 生成默认规则：`+ image game/**`、`+ music game/audio/**`、`+ voice game/voice/**`，**第一条匹配生效**。
+  - 语音放在 `game/audio/voice/` → 被当成 music，永不释放，边玩边攒（几百 MB 语音就是几百 MB 内存）。
+  - 音频放在 `game/audio` 和 `game/voice` 之外 → 全部打进 game.zip（曾出现 256MB / 733MB 的 game.zip，iOS 和部分国产浏览器下载失败）。
+- 模板见 [../templates/progressive_download.txt](../templates/progressive_download.txt)：voice 规则写在 music 前面；标题画面首屏要用的图和 BGM 可以留在 game.zip（`-`）避免闪占位图。
+- 每次构建后看一眼 `game.zip` 大小（几十 MB 为宜）。
+
+### 其他
+
+- 启动图 `web-presplash.jpg` 放在**工程根目录**（不是 `game/`）。
+- Ren'Py 自带的 service worker 默认什么都不缓存：用 `scripts/renpy_web/patch_web_cache.py` 换成「全部同源 GET 存 Cache Storage、带条件请求确认」的版本，第二次打开基本不用重下。
+- iOS「添加到主屏幕」后页面被下推、底部对话框被切：`scripts/renpy_web/patch_web_index_ios.py`（viewport-fit、固定定位、不透明 180px 图标、短名）。
+- iOS Safari 直接打开的页面，缓存**和存档**在连续 7 天不打开后可能被清；加到主屏幕不受影响——在网页版里提示玩家。
+- 网页视频不能用 `nearest False`（全黑），见 renpy-pitfalls。
+- Safari 网页版可能没有声音，建议玩家用 Chrome / Edge / Firefox。
+- 服务端若对 HTTP/3 有问题（iOS 上长下载中途全部断开），先退回 HTTP/2 排查。
+
+### 性能自测
+
+- 本地起静态服务器，用 puppeteer 驱动 Chrome：等 `#presplash` 消失算加载完成；连续点击推进，记录「点击 → 下一帧」延迟和帧间隔；开 CPU 降速 4 倍 + 手机横屏尺寸近似低端手机。注意游戏画面在非 16:9 视口里会有黑边，点击坐标要按实际画布换算。
+- 测不到真机显存：高倍立绘 / 2 倍 CG 多的作品，上线后要拿真手机走一遍特写场景。

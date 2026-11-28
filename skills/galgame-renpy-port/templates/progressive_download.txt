@@ -1,0 +1,16 @@
+# RenPyWeb progressive download rules - first match applies
+# '+' = progressive download, '-' = keep in game.zip (default)
+# See https://www.renpy.org/doc/html/build.html#classifying-and-ignoring-files for matching
+#
+# 放在 Ren'Py 工程根目录（和 game/ 同级）。按自己的目录结构改路径：
+#   · voice 规则必须写在覆盖同一目录的 music 规则前面（music 下载后永不释放内存，voice 播完约 120 秒释放）；
+#   · 首屏（标题画面）要用的图片 / BGM 可以用 '-' 留在 game.zip，避免第一次显示占位图；
+#   · 所有音频目录都要被某条 '+' 覆盖，否则会整包打进 game.zip。
+#
+# +/- type path
+- image game/gui/**
+# - image game/images/title/**
++ image game/**
++ voice game/audio/voice/**
++ voice game/voice/**
++ music game/audio/**
