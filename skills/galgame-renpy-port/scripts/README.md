@@ -7,6 +7,8 @@
 | `common/` | `gl_run.py` | 离屏 GL 冒烟启动器（Windows）：窗口放屏幕外、不抢焦点，`KEY=VAL` 作为环境变量传给游戏；需设置 `RENPY_SDK` |
 | | `win_bg_probe.py` | 在后台运行原版 exe 截图：窗口挪到屏幕外、PostMessage 输入、PrintWindow 截图，`--vsize` 按虚拟分辨率换算点击坐标 |
 | `kirikiri/` | `psb.py` | PSB / MDF 读取（KAGEX `.scn`、`.psb`、`.pimg`）→ Python 对象 |
+| | `krtext.py` | krkr 文本混淆（`FE FE 00/01/02`）解码；`--tree src dst` 整个目录转 UTF-8 |
+| | `convert_func.py` | KAGEnvironment 界面：`<界面>_<语言>.pimg` 图层 json + `_func/*.func` → 控件表 json（模板复制、单选组、条件绑定）；输入路径和界面清单在文件头常量里改 |
 | | `tlg.py` + `native/tlg5.c` | TLG5 → PIL 图像（`gcc -O2 -shared -fPIC -o native/libtlg5.so native/tlg5.c`） |
 | `entis/` | `noa.py` | Entis ERISA-Archive（`.noa`）列表 / 解包（无加密条目） |
 | | `cosasm.py` | cotopha_decompiler 导出的伪汇编 → 场景 IR |

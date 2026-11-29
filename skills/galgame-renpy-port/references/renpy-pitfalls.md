@@ -12,10 +12,16 @@
 - **ATL `crop` 不是取景**：它是遮罩，裁剪框外透明，位置属性最后才应用。
 - **Zoom 取景矩形越界报错**：浮点误差（`-7e-14`）也会触发，render 前把矩形夹回父表面内。
 
+- **定位后的东西整体偏左（偏半个宽度）**：样式里写了 `xalign 0.5` 又用 `pos` 定位——`xalign` 同时改了锚点。要在一个框里居中，用 `fixed: pos … xysize …` 包一层，子件写 `align (0.5, 0.5)`。
+- **窗口拉成非 16:9 就有黑边**：Ren'Py 保持比例留边。桌面窗口模式可以在 `config.periodic_callbacks` 里等拖动停下（尺寸 0.3 秒不变）后用 `renpy.set_physical_size` 吸附回原比例；跳过全屏 / 最大化 / 网页；改完后接受下一次读到的尺寸，防止 DPI 缩放下反复改。
+
 ## 文字
 
 - **文字整体放大后发糊**：`Transform(zoom)` / 层矩阵放大时按放大前的字号栅格化。高分辨率作品的界面字号和坐标按原生分辨率写，不要整页 zoom。
 - **字体行高差异**：同字号下思源黑体 JP（hhea 1.448em）比 SC（1.2em）行距大得多，日文模式要单独设行距。
+- **台词字体 / 字号不生效（字变方框）**：`Character` 会把 `say_dialogue` / `say_label` 样式套到 what / who 上，覆盖 screen 里给的样式。直接在 `init 990` 以后改这两个样式（`screens.rpy` 的 style 语句在 init 0 执行）。
+- **数据里的字符串显示出错 / 报 `SyntaxError`**：`text` 会把 `[...]` 当变量插值（如流程图标题 `[ CHAPTER 1-1 ]`）。显示来自数据的文字一律加 `substitute False`。
+- **字体太大**：按全部剧本 + 界面字符串 + 常用标点用 fontTools 裁子集（思源黑体三种 37 MB → 6 MB）；改了文字要重裁。
 - 描边 + 阴影：`outlines [(1, "#00000050", 1, 2), (1, "#000000", 0, 0)]` = 1px 描边 + 偏移 (1,2) 的半透明阴影。
 
 ## 过渡与时序
@@ -24,8 +30,18 @@
 - **快进 / 回滚时黑闪**：普通 Dissolve 会采到过渡中的空帧。包一层「快进或回滚时直接切到目标帧」的 transition。
 - **同步 vs 异步过渡**：`renpy.with_statement(t)` 等过渡结束；`renpy.transition(t)` 让过渡和接下来的文字同时进行（可指定 `layer=`）。
 - **缓动方向**：Ren'Py `easein` = 先快后慢（减速），`easeout` = 先慢后快。原引擎的「加速度 > 0」「decel」通常对应 `easein`。`_warper.easeout_back` 前段会先反向，套在取景矩形上容易越界。
+- **快进中某些演出没跳过**：`renpy.is_skipping()` 在 fast skip（跳到下一个选项）下返回假，要同时看 `config.skipping`。
+- **半透明多图层素材边缘透出下层**：`Composite` / `Fixed` 外面套 alpha 是逐个子图乘的（两层重叠的 50% 会变成 75%）。淡入淡出时给 Transform 开 `mesh=True` 先合成成一张；注意纹理上限（3600×5100 这种在移动端超 4096）。
+- **自写着色器过渡**：照 `renpy.display.transition.Dissolve` 写一个 `Transition` 子类——`render` 里把旧图、新图依次 `blit` 进同一个 `Render`（`mesh = True`，tex0 = 旧、tex1 = 新），`add_shader` + `add_uniform("u_…", 进度)`，结束时 `self.events = True`（`less_updates` 分支也要）；用 `renpy.curry(类)` 包一层（store 里的 `renpy.curry` 是函数，不是模块）。
 - **同一立绘换表情**：用原生 `Dissolve`，不要自己叠新旧两层淡入淡出（会闪）。
 - **Movie → Movie**：新旧都是视频时才用溶解；手写双层会让旧视频重新开始。
+
+## 声音
+
+- **BGM 增益被冲掉**：Ren'Py 自带的「说话时降低其他声道」（`config.emphasize_audio_channels` + 偏好 `emphasize_audio`）改的是所有非语音声道的 secondary volume，和 `renpy.music.set_volume` 是同一层。固定增益（soundgain 之类）放在 `renpy.music.play(..., relative_volume=…)`；要压 BGM 就关掉自带功能，自己只压 music。
+- **暂停要淡出**：`set_pause` 是瞬时的；先 `set_volume(0, delay=t)`，到时（periodic 回调里）再 `set_pause(True)`，任务要绑定当时播放的文件，换曲 / 停止时取消，读档后按逻辑状态把声道重新停住。
+- **`queue()` 会解除暂停**；`renpy.loadable()` 不认 `<from … loop …>` 前缀，检查前先去掉。
+- **从 `.sli` 标签起播**：`<from 起点 to 循环终点 loop 循环起点>文件`。
 
 ## 存档与状态
 
@@ -34,12 +50,22 @@
 - **读档后画面缺东西**：读档只恢复存档时的显示列表，运行时自己维护的层（常驻黑底、粒子、对话框装饰）要在 `after_load` 里补。
 - **冒烟脚本污染了用户偏好**：改 `_preferences` 前深拷贝，结束时 `renpy.game.preferences = store._preferences = renpy.game.persistent._preferences = 原对象` 再保存。persistent 里的解锁状态同理。
 
+- **`.rpy` 里以 `__` 开头的名字被改名**：Ren'Py 会把 `__名字`（连字符串里出现的也算）改成文件私有名，`eval` 环境里的变量不要用双下划线开头。
+- **label 回调里 `seen_label` 永远为真**：`Label.execute` 先 `mark_seen` 再调 `config.label_callbacks`。要判断「这个场景以前读完过」得自己记（进入下一个场景时把上一个登记为已读）。
+- **`default` 变量当跨上下文交接值不可靠**：开新游戏时会重新赋默认值。从标题菜单把参数交给 `Start("label")` 用不带 `default` 的 store 属性。
+
 ## 界面
 
 - **viewport 滚不动**：viewport 里放了和它同高的 `fixed`（滚动范围 = 子件高度 − 自身高度 = 0）。要「短内容贴底、长内容可滚」用 `frame: background None; padding (0,0); yminimum H` 包 `vbox: yalign 1.0`。
 - **跳到某条履历**：用 `HistoryEntry.rollback_identifier`（Rollback 记录自身的 id），不是 `record.context.identifier`。
 - **`config.history_callbacks`** 在 `history.append` 之前调用；且每句会先加一条 `kind="current"` 的临时条目，改条目只在 `kind != "current"` 时做。
 - **选项点了没反应**：在 `choice` 屏幕内写外层作用域变量要用 `SetLocalVariable`，不要 `SetScreenVariable` 写到外层。
+
+- **按钮事件里调用会交互的函数崩溃**：`renpy.movie_cutscene` / `renpy.pause` 等在按钮 `Function` 里调用会嵌套 `ui.interact` 报错。鉴赏里播影片用 `Replay("播放用 label", scope={…})` 进独立上下文；回想结束后恢复音乐用 `config.after_replay_callback`。
+- **screen 里的 lambda 读不到 screen 变量**：screen 作用域不是闭包，`lambda: fpage == p` 调用时报 NameError。要么用默认参数固化，要么写 `Action` 子类在 `__call__` / `get_selected` 里用 `renpy.current_screen().scope`。
+- **页签按钮一直显示「选中」**：`ShowMenu("同一个 screen", 参数)` 的 `get_selected` 只看那个 screen 是否在显示。不想要选中态时包成 `Function(renpy.run, ShowMenu(...))`。
+- **每 20ms 轮询的 timer 让界面卡顿**：`Function(..., _update_screens=False)`，真有变化时再 `renpy.restart_interaction()`。
+- **自动图像扫描把文件名当修饰符**：几万个素材、名字带 `@` 时，在 `init -999` 设 `config.image_directories = []`（`define` 在 init 0 太晚），运行时按路径引用。
 
 ## 渲染
 
