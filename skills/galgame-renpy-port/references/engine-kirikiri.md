@@ -68,6 +68,7 @@
 - 屏幕坐标（需要逐项核对本作的 `world.tjs`）：`screen = C + g·O + g·Pm·V + R·Z·(g·Pm·L + Ps·Q)`，C = 屏幕中心，O = origin，V = (xpos, −ypos)，P = 100 / (100 + zpos)，Z = zoom/100，L = leveloffset 选中的那一对 ÷ P。**类别决定 Pm / Ps**：character 两者都乘 P；stage 只有位移乘 P；event / layer / msgwin 都不乘。
 - 立绘两档：`<基名>_0`（1 倍密度）和 `<基名>`（2 倍密度，如 3600×5100），**局部缩放严格大于 1.0 才用 2 倍档**；2 倍档超过移动端 4096 纹理上限，网页 / 手机要考虑只用 1 倍档。
 - leveloffset 六对对应 levels `[100,150,180,200,240,280]`，**档间不插值**，越界无偏移；空串是空操作，对象名 = 从那个对象复制。
+- **对象隐藏后再显示，图层属性全部回到默认**：`EnvLayerObject.update` 在 `showmode` 为偶数（隐藏）时 `targetLayer.kill()`，再显示时 `initTarget()` 新建图层；位置、缩放、透明度、`imagex/imagey`、raster 等都在图层上，只有文件名、图像选项、类别留在对象上。运行时要照做，否则前一张长图 CG 设的 `imagey` 会带到下一张普通 CG（上半屏黑）。可见状态下 `showmode 3` 的重绘则复制旧图层属性。
 - 对话框头像（`face`，msgwin 类）由剧本逐句给出；`faceMode`（「显示说话人表情」）的默认值要看初始化函数**最后**的赋值（本作先设 false 又强制改回 true）。
 
 ### 命令补充
