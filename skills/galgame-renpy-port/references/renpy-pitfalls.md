@@ -22,6 +22,7 @@
 
 - **对话框闪隐**：`config.window = "auto"` 会在连续 `show/with` 之间收起对话框。原版没有这种行为时用 `"show"`，在 say 前做演出时先 `window show None`。
 - **快进 / 回滚时黑闪**：普通 Dissolve 会采到过渡中的空帧。包一层「快进或回滚时直接切到目标帧」的 transition。
+- **过渡期间对话框跳到画面中间、下半屏发黑**：`config.window = "auto"` 下 `with` / `renpy.with_statement` 过渡时会画「空对话框」，而 `_default_empty_window` 固定用 `store.narrator`（不管上一句是谁）。自己写了说话人样式却没定义 `narrator` 时，用的是引擎默认 `window` 样式（半透明黑底、铺满宽度、padding 6），自家对话框素材被画在它左上角。定义 `define narrator = Character(None, kind=自家旁白基类)`；或者直接改全局 `style window`。
 - **同步 vs 异步过渡**：`renpy.with_statement(t)` 等过渡结束；`renpy.transition(t)` 让过渡和接下来的文字同时进行（可指定 `layer=`）。
 - **缓动方向**：Ren'Py `easein` = 先快后慢（减速），`easeout` = 先慢后快。原引擎的「加速度 > 0」「decel」通常对应 `easein`。`_warper.easeout_back` 前段会先反向，套在取景矩形上容易越界。
 - **同一立绘换表情**：用原生 `Dissolve`，不要自己叠新旧两层淡入淡出（会闪）。

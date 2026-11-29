@@ -15,6 +15,6 @@
 | | `inspect_abmp.py`、`dump_b_timeline.py` | ABMP（`.b`）结构解析、动画时间轴导出 |
 | | `dpng.py`、`normalize_dpng.py` | DPNG 分块图片 → 标准 PNG（原地转换） |
 | `renpy_web/` | `patch_web_cache.py` | 替换 Ren'Py 网页版的 service worker：初始包和按需下载的素材存进 Cache Storage，条件请求确认 |
-| | `patch_web_index_ios.py` | 网页版 index.html 的 iOS 修正：主屏幕布局、不透明图标、短名 |
+| | `patch_web_index_ios.py` | 网页版 index.html 的 iOS 修正：主屏幕布局、不透明图标、短名、转屏比例；外壳提示按浏览器语言显示 |
 
 解包工具只读取你本地已拥有的游戏数据；不包含、也不要提交任何作品的密钥或素材。
