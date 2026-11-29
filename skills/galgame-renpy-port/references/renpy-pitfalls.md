@@ -56,6 +56,10 @@
 
 ## 界面
 
+- **从标题打开的界面点「返回」没反应 / 关不掉**：两个原因常一起出现。① `tag menu` 写在被 `use` 的子界面里不作用于外层 screen，外层（`screen load(): use 通用界面(...)`）要自己写 `tag menu`，否则它不会替换标题界面、而是叠在上面；② 标题是 `call screen main_menu` 在等，从它 `ShowMenu` 打开的界面是临时界面，`Return()` 结束的是标题那次交互。标题里返回用 `ShowMenu("main_menu")`，游戏中用 `Return()`，写成一个按 `main_menu` 选择的函数统一用。用模拟点击的冒烟（往 pygame 事件队列发鼠标事件）从标题和游戏中各点一次。
+- **选项显示出 `{#…}`**：生成器给选项加了区分翻译的 `{#id}` 标签后又把整串做了花括号转义（`{{#id}`），Ren'Py 就当普通文字显示。只转义正文，标签原样拼在后面；翻译表的 `old` 也要和剧本里完全一致。
+- **矩形里的数字偏左下**：原版布局给的文字矩形（编号、日期、页码、数值框）通常比思源黑体的行高矮。不要 `text … pos 矩形左上`，写一个「容器占满矩形、文字 `xalign` + `yalign 0.5`」的通用组件，全界面统一用。
+
 - **viewport 滚不动**：viewport 里放了和它同高的 `fixed`（滚动范围 = 子件高度 − 自身高度 = 0）。要「短内容贴底、长内容可滚」用 `frame: background None; padding (0,0); yminimum H` 包 `vbox: yalign 1.0`。
 - **跳到某条履历**：用 `HistoryEntry.rollback_identifier`（Rollback 记录自身的 id），不是 `record.context.identifier`。
 - **`config.history_callbacks`** 在 `history.append` 之前调用；且每句会先加一条 `kind="current"` 的临时条目，改条目只在 `kind != "current"` 时做。
