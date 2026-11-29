@@ -50,6 +50,9 @@
 - 启动图 `web-presplash.jpg` 放在**工程根目录**（不是 `game/`）。
 - Ren'Py 自带的 service worker 默认什么都不缓存：用 `scripts/renpy_web/patch_web_cache.py` 换成「全部同源 GET 存 Cache Storage、带条件请求确认」的版本，第二次打开基本不用重下。
 - iOS「添加到主屏幕」后页面被下推、底部对话框被切：`scripts/renpy_web/patch_web_index_ios.py`（viewport-fit、固定定位、不透明 180px 图标、短名）。
+- iOS 主屏幕模式多次转屏后画面比例不对：Emscripten / SDL 只在 `resize` 事件里读一次 `innerWidth/innerHeight`，iOS 转屏时这个事件可能早于布局更新、之后不再补发 → 画布像素停在旧方向，被 CSS 拉伸。同一个脚本会在比例对不上时补发 `resize`，转屏期间盖一层黑幕。不要用 `visibility:hidden` 藏画布：iOS 不合成隐藏的 WebGL 画布，Ren'Py 静止画面又不重画，揭开后会一直黑。
+- 网页外壳（右上角菜单、加载进度、存档导入导出、报错）默认只有英文：同一个脚本按浏览器语言替换成简中 / 繁中 / 日文。注意「Unpacking...」「Loading script...」是游戏 Python 打印出来的，也走同一个提示框。
+- 网页版图片按需下载时，未下完的图先显示低分辨率占位图（`_placeholders/`，按原尺寸拉伸，看起来是马赛克），下完自动换成原图；首屏要用的图放进 game.zip 可避免。
 - iOS Safari 直接打开的页面，缓存**和存档**在连续 7 天不打开后可能被清；加到主屏幕不受影响——在网页版里提示玩家。
 - 网页视频不能用 `nearest False`（全黑），见 renpy-pitfalls。
 - Safari 网页版可能没有声音，建议玩家用 Chrome / Edge / Firefox。
