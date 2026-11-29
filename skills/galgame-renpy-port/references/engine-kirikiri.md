@@ -1,6 +1,6 @@
 # KiriKiri Z + KAG / KAGEX
 
-经验来源：一部 KiriKiri Z + KAGEX 作品的官方多语言版（1280×720，日 / 英 / 简中 / 繁中四语）。
+经验来源：两部 KiriKiri Z 作品的官方多语言版（日 / 英 / 简中 / 繁中四语）：一部 KAGEX（1280×720），一部 KAGEnvironment + Steam 版 FullHD 数据（1920×1080，见文末「第二部的补充」）。
 
 ## 先排除的路线
 
@@ -50,3 +50,52 @@
 
 - 在后台运行原版：窗口挪到屏幕外、PostMessage 发点击、PrintWindow 截图（`scripts/common/win_bg_probe.py`）。注意 DPI 缩放：点击坐标按窗口实际客户区大小换算（`--vsize`）。
 - 通过 SSH 登录的 Windows 会话是 session 0，看不到原版窗口：原版要在桌面会话里跑（例如用一次性计划任务启动，跑完删掉任务）；Ren'Py 的 GL 冒烟可以在 session 0 跑。
+
+## 第二部的补充：KAGEnvironment（Steam FullHD 数据）
+
+以下来自一部商业作品的 Steam 版数据。KAGEnvironment 和 KAGEX 同源，但 UI 体系、分辨率处理和若干命令不同，**不要直接套第一部的结论**，一切以本作反编译脚本为准。
+
+### 数据形态与解包
+
+- 拿到的可能是给 Kirikiroid2 打包的数据（只有 `*.xp3` + `xp3filter.tjs` + `patch.tjs`，**没有 exe**）：原版没法在电脑上跑，也就没有原版截图可对照，验收只能靠素材、反编译脚本和第三方的源码审读（见 SKILL.md「外部协作」）。
+- `xp3filter.tjs` 里带完整的 cxdec 参数表，文件名是明文。cxdec 算法有公开实现（GARbro 等），照着把 `xp3filter.tjs` 的参数读进去即可，密钥表不要写进自己的仓库。
+- 文本类文件（`.tjs` / `.ks` / `.csv` / `.ini` / `.func`）常是 krkr 的简单混淆：`FE FE 00/01/02` 开头 → `scripts/kirikiri/krtext.py`。系统目录（`system/` `sysscn/`）是 TJS2 字节码，反编译后读。
+- 同名文件按封包优先级覆盖：`adult` / `adult2` / `patch*` 的剧本和图比主包新；先列出各包同名文件的哈希，选定**一个**最新的剧本来源。R18 版里图像常有「和谐版 / 无修正版」两套（`*_censored` 与 `adult2`），按立项时的决定选。
+
+### 分辨率与屏幕变换
+
+- `Storages.tjs` 可能把 720 / 1080 切换写死在 `if (0)` 里，实际固定 FullHD：逻辑画面 1920×1080，但 **env 坐标仍是 1280×720，位移乘 g = 1.5**，素材像素在默认镜头下 1:1。
+- 屏幕坐标（需要逐项核对本作的 `world.tjs`）：`screen = C + g·O + g·Pm·V + R·Z·(g·Pm·L + Ps·Q)`，C = 屏幕中心，O = origin，V = (xpos, −ypos)，P = 100 / (100 + zpos)，Z = zoom/100，L = leveloffset 选中的那一对 ÷ P。**类别决定 Pm / Ps**：character 两者都乘 P；stage 只有位移乘 P；event / layer / msgwin 都不乘。
+- 立绘两档：`<基名>_0`（1 倍密度）和 `<基名>`（2 倍密度，如 3600×5100），**局部缩放严格大于 1.0 才用 2 倍档**；2 倍档超过移动端 4096 纹理上限，网页 / 手机要考虑只用 1 倍档。
+- leveloffset 六对对应 levels `[100,150,180,200,240,280]`，**档间不插值**，越界无偏移；空串是空操作，对象名 = 从那个对象复制。
+- 对话框头像（`face`，msgwin 类）由剧本逐句给出；`faceMode`（「显示说话人表情」）的默认值要看初始化函数**最后**的赋值（本作先设 false 又强制改回 true）。
+
+### 命令补充
+
+- `delayrun`（本作约 3.2 万处）：`["delayrun", "vlN", "envupdate", …]` 紧挨在一句有语音的台词前，语音播到第 N 个标签时执行（换表情 / 姿势）。标签在 `voice/<名>.ogg.sli` 的 `Label { Position=<样本帧>; Name=… }`，按时间排序依次是 vl1、vl2…；数字参数是毫秒。没有语音 / 静音 / 快进时要在翻页时补执行，不能丢。Ren'Py 里按语音声道的 `get_pos()` 轮询触发，并核对当前播放的是不是这句的语音。
+- 音频对象：`update.state` 2 = 暂停（按 trans.time 淡出）、1 = 恢复、0 = 停；`replay.start = "p1"` 是 BGM `.sli` 的 Label 名（从那里起播，之后照循环点循环）；对象的 `fade` 动作 = 音量百分比。`soundgain.csv` / `filegain.csv` 的增益要乘上去。
+- `endsong` 这类特殊类别：和无声视频同步放的主题曲，对象里没有文件名，要从宏（`macro.ks`）里查。
+- `sysmovie`：`noaudio=true` 的视频是无声的，BGM 照常放；`bgmflag` 同时解锁音乐鉴赏的主题曲。
+- `[sflag]` 编译成剧本里的裸字符串（`cg_ev101aa`、`bgm_BGM01`、`replay_…`、`clear_…`）。CG 解锁要先按 `imageevalmap` 求值（同一逻辑名在不同旗标下显示不同差分）。
+- 过渡：除 universal / crossfade / mosaic 外还有 extrans 的 `turn`、`ripple` 等，名字和参数在 `envinit.tjs` 的过渡表里；Ren'Py 可以用双纹理着色器过渡复刻（见 renpy-pitfalls「自写着色器过渡」）。`raster`（横向扫描线扭曲）默认周期 1000ms。
+
+### 界面：`.pimg` + `.func`
+
+- 界面底图是 `uipsd/<界面>_<语言>.pimg`（PSB 图层包，坐标就是屏幕坐标，1920×1080 或 1920×1440，后者是 4:3 模式的底图延伸，控件都在 y < 1080）。图层可能用 `same_image` 共享像素块。
+- 行为和拼装在 `uipsd/_func/<界面>.func`：`ui,<图层路径>,<目标>`——`@名:状态` 直接绑定；`$宏@后缀` / `#宏@后缀` 定义模板部件（`#` 同时定基准点）；`<宏>前缀` 把模板复制到占位层位置（偏移 = 占位左上 − 模板基准）；第 4 列是条件（如 `_curTab=="scene"`）。另有 `rgrp`（单选组）、`func`（属性）、`tpov`（改类型）、`part`（分组裁剪）。**设置页的单选常把 pimg 的 `:defo` 绑到控件的 `on`**，以 `.func` 为准。`scripts/kirikiri/convert_func.py` 把它展开成「控件名 → 各状态图与坐标」的 json，界面用一个通用控件渲染，坐标全部来自原版。
+- 原版设置页里平台相关的项（4:3、老板键、置顶、鼠标手势、键位）在 Ren'Py 里做不到，照原版灰显保留。
+- 章节角标（`[chapter 1-1]` 驱动，数字逐字取字库图）、BGM 曲名（`bgmtitleindicator.tjs`，左上滑入）、语音进度条（`voicebar`）都是独立浮层。
+
+### 流程图（scnchart）
+
+- 数据 `scnchartdata.tjs`（R18 版在 `adult/`）：`items`（每条路线一个**独立的竖排页**，不是同一画布上的几列）、`chain`（`from → to`，多出口时 `from:to → ['select', n]` / `['branch', 条件]`）、`flags`（选项 tag → 路线变量的加分表）、`captions`。
+- 路线判定：选项的 `exp` 是 `SetBranchFlags(tag, n)`（同时写 f 与 sf）；分支的 `CheckBranchFlags("mak == 2")` 先按 `flags` 表把选项累加成路线变量再求值。
+- 节点坐标按 `scnchart_ui.tjs` 的 offset / vert / vdenom / preofs 公式算（chapter 从第 2 个起多一段间距），能和原版逐个对上。显示 = `sf.fos_<id>`（进入过），向下连线 = 读完（`sf.eos_<id>`）或 select / branch；路线在没读完的普通节点处断开（`.pass`）；H 选项固定会用 `selevals` 排除分支；点已看过的另一条分支 = 改选。
+- 跳转：本页起点按选项正向走到目标，沿途选项写回 f（目标是选项本身时不写），别的页的选项保留；跳转前清掉延迟命令、当前节点、对话框状态，并封住回滚。节点缩略图原版是实时回放剧本生成的，没有静态图。
+
+### 鉴赏表
+
+- CG：`cglist.csv`（+ R18 补丁的 `cglist_0.csv`）。`:,组` 分组，换组补满一页；主组按缩略图名排序；`底图|*叠图` = 叠图盖在底图上、解锁键用叠图名。格子解锁 = 组内任一张见过；查看器只轮已见过的差分；超过屏幕的长图可滚轮缩放。
+- 回想：`scenelist.csv`，`*` 行 = 空格，`replay*<标签>` 指剧本里同名标签，回想前的变量（如兽耳选择）在 `replay.ks`。影片回想要在独立上下文里播（Ren'Py 用 `Replay`）。
+- 音乐：`soundlist[_语言].csv`，`#+` 行是别名（只给曲名提示用）；单曲模式用 `.sli` 循环区间，全曲 / 随机模式整首放完（含尾奏）。
+- 存档缩略图：`savelist.csv` 列出要替换成打码缩略图的 H CG（通配 `EV112*`），按画面上可见的图层从前到后匹配。

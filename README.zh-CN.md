@@ -4,7 +4,7 @@
 
 一个 [Agent Skill](https://agentskills.io)：指导 AI 编程助手（Claude Code 等）把 Galgame / 视觉小说从原引擎转译成原生 Ren'Py 工程，并打包到电脑、手机和网页。
 
-经验来自三种引擎、八部作品的完整移植：QLiE（同一系列 6 部）、Entis GLS / Cotopha（1 部）、KiriKiri Z + KAGEX（1 部，四语言）。
+经验来自三种引擎、九部作品的完整移植：QLiE（同一系列 6 部）、Entis GLS / Cotopha（1 部）、KiriKiri Z（2 部，均为四语言：一部 KAGEX，一部 KAGEnvironment Steam FullHD 版）。
 
 ## 内容（`skills/galgame-renpy-port/`）
 
