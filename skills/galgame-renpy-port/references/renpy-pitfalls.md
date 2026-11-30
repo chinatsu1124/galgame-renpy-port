@@ -107,3 +107,19 @@
 - 定义了 `label main_menu` 会替换掉主菜单界面；标题 BGM 之类放在 `label before_main_menu`。
 - Transform 里的浮点 `xpos` / `xsize` 会被当成比例：像素坐标一律用 `absolute()` 或转成整数。
 - `Displayable.visit()` 要返回 displayable 列表，返回路径字符串会出错。
+
+## 启动流程与标题（两个已发布作品踩过）
+
+- **工程里没有 gui.rpy → 正常启动不进标题，直接开始游戏**：`gui.init()` 会调用 `layout.defaults()`，后者才加载 `label main_menu_screen`；自己写了 `screen main_menu`、却没有 gui.rpy 的工程，`_main_menu_screen` 找不到任何标题 label 就 return，`_invoke_main_menu` 接着 `jump start`。`_game_menu_screen` 同样是 None，游戏中右键 / Esc 没反应。修法：`init python: layout.defaults()`（或只装标题 `layout.screen_main_menu()`），并显式设 `_game_menu_screen`。
+- **冒烟测试要走一遍真实启动流程**：只跳 label 或 `call_screen("main_menu")` 的冒烟永远发现不了上面这种问题。加一个「观察模式」：不改任何流程，按时间截图并记录当前 label / 屏幕，再按时间注入鼠标 / 键盘事件（`renpy.test.testmouse` 或往 SDL 队列塞事件），从 logo 一路点到标题、进游戏、开菜单、回标题。
+- 片头影片期间按右键 / Esc 会进 `_hide_windows`，影片播完停在黑屏等点击，看起来像「没有标题」：片头期间在 underlay 键表里吞掉 game_menu 事件。
+- 自定义 Esc 键表默认 `capture=True`，不处理时也会把键吞掉；改 `capture=False`，处理了才 `raise renpy.IgnoreEvent()`。
+- 标题按钮用整数 tooltip，切到另一个按元组读 `GetTooltip()` 的界面会 TypeError：同一工程里 tooltip 的类型要统一，或改用 hovered / unhovered 写自己的变量。
+
+## 选项时的对话框
+
+- 无 caption 的 `menu` 不画对话框，窗内菜单（存档 / 读档等）跟着消失，鼠标用户在选项处没法存档。`config.choice_empty_window = extend` 看似能解决，但有副作用：extend 会重加履历最后一条并按 voice_sustain 挂上旧语音、触发 character 回调、框里是说那句时的语言。更稳的做法：自定义 `choice_empty_window` 函数，把 say 屏幕包成临时屏幕显示上一句（按翻译 ID 取当前语言原文），不碰履历和语音。
+
+## 没有 gui 样式时
+
+- `vpgrid` / `viewport` 的 `scrollbars "vertical"` 在没有 gui 样式的工程里，默认滚动条会占满整个宽度，内容区宽度为 0，界面一行都不显示：去掉 scrollbars，或自己给滚动条样式。
