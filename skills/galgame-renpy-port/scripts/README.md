@@ -4,11 +4,14 @@
 
 | 目录 | 文件 | 用途 |
 |---|---|---|
-| `common/` | `gl_run.py` | 离屏 GL 冒烟启动器（Windows）：窗口放屏幕外、不抢焦点，`KEY=VAL` 作为环境变量传给游戏；需设置 `RENPY_SDK` |
+| `common/` | `make_icons.py`、`check_icons.py` | 各平台图标：生成（主视觉方形裁切 + logo 放安全区；`--fill-missing` 只补缺的）与发布前检查（齐全且不是 Ren'Py 默认图，可查 APK） |
+| | `gl_run.py` | 离屏 GL 冒烟启动器（Windows）：窗口放屏幕外、不抢焦点，`KEY=VAL` 作为环境变量传给游戏；需设置 `RENPY_SDK` |
 | | `win_bg_probe.py` | 在后台运行原版 exe 截图：窗口挪到屏幕外、PostMessage 输入、PrintWindow 截图，`--vsize` 按虚拟分辨率换算点击坐标 |
 | `kirikiri/` | `psb.py` | PSB / MDF 读取（KAGEX `.scn`、`.psb`、`.pimg`）→ Python 对象 |
 | | `krtext.py` | krkr 文本混淆（`FE FE 00/01/02`）解码；`--tree src dst` 整个目录转 UTF-8 |
 | | `convert_func.py` | KAGEnvironment 界面：`<界面>_<语言>.pimg` 图层 json + `_func/*.func` → 控件表 json（模板复制、单选组、条件绑定）；输入路径和界面清单在文件头常量里改 |
+| | `kbad.py` | KBAD100（`.pbd`）读取：MessagePack 变体，UTF-16LE 字符串 |
+| | `ui_pbd_slice.py` | 新式界面 `.pbd` + 图集 → 每个部件每个槽一张 WebP + 布局 json（裁切、90° 旋转、纯色染色、overlay） |
 | | `stand_state.py` | 立绘状态机（原版 `standimage.tjs` 规则）：基图 / 服装 / 姿势 / 表情，逐段换表情、部件不在当前基图时换基图、默认表情；运行时和静态检查共用 |
 | | `tlg.py` + `native/tlg5.c` | TLG5 → PIL 图像（`gcc -O2 -shared -fPIC -o native/libtlg5.so native/tlg5.c`） |
 | `entis/` | `noa.py` | Entis ERISA-Archive（`.noa`）列表 / 解包（无加密条目） |

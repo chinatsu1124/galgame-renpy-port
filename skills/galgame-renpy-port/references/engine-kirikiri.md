@@ -111,3 +111,32 @@
 - 回想：`scenelist.csv`，`*` 行 = 空格，`replay*<标签>` 指剧本里同名标签，回想前的变量（如兽耳选择）在 `replay.ks`。影片回想要在独立上下文里播（Ren'Py 用 `Replay`）。
 - 音乐：`soundlist[_语言].csv`，`#+` 行是别名（只给曲名提示用）；单曲模式用 `.sli` 循环区间，全曲 / 随机模式整首放完（含尾奏）。
 - 存档缩略图：`savelist.csv` 列出要替换成打码缩略图的 H CG（通配 `EV112*`），按画面上可见的图层从前到后匹配。
+
+## 第三部的补充：Kirikiroid2「单包」与新式 KBAD 界面
+
+以下来自一部 KAGEnvironment 作品的 Kirikiroid2 单包（第三方移植者把中文烤进剧本、把全部数据合成一个 `data.xp3`）。
+
+### 数据
+- 单包是**明文 XP3**、文件名完整。`info` 块的 `0x80000000` 标志是「受保护」，**不是加密**；这些文件实际是无损 WebP（沿用 `.png` / `.tlg` 扩展名），先按文件头判格式再解码。
+- 真 TLG 有 **TLG5 和 TLG6** 两种（TLG6 只出现在少数立绘层和移植者加的中文 UI 底图里）。TLG6 解码器可参照 arc_unpacker 的 `tlg6_decoder.cc`（GPLv3，Golomb 编码 + 8×8 块 + 16 种色彩变换，C 移植约 300 行），注意许可，别放进 MIT 仓库。
+- 移植者的中文资源**放在根目录、沿用日文文件名**（KiriKiri 根目录优先于子目录）：根目录 `<界面>_jp.pbd` 其实是中文版（指向 `*_cn__pack`），`uipsd/<界面>_jp.pbd` 才是原版日文；根目录的 `soundlist.csv`、`scnchartdata.tjs`（流程图标题）、`uitexts.toml`（KBAD 编译）也是中文版。`locale/<lang>/flow_texts_*.ini` 之类可能是引擎模板里**别的作品**的文本，用之前核对内容。
+- 剧本 `texts` 的语言顺序以本作为准（这部是 `[简中, 日文, 繁中]`），第 6 项若出现是 `nowaitTime`（文字显示完不等点击，Ren'Py 里给这句加 `{nw}`）。选项可能只有一种语言。
+
+### KBAD100（`.pbd`）
+- `KBAD100\0` 开头的 MessagePack 变体：长度小端，字符串 UTF-16LE；`c4/c5/c6` 是长字符串（单位是字符），`c1` 是 void。`scripts/kirikiri/kbad.py`。
+- 立绘 `<基名>.pbd` = 图层表列表（首项是画布尺寸，坐标已含图层四周的透明边）；界面 `<界面>.pbd` = 布局字典（`result` 部件表、`names` 顺序、`evals`）；`TJS/ns0` 开头的是另一种原生序列化。
+
+### 新式界面：`.pbd` + 图集
+- 部件状态图从图集 `<图集>__pack` 按 `(cx,cy,cw,ch)` 裁切，`cr=1` **顺时针转 90°**，`color`（高字节为 0）= 保留 alpha、RGB 换纯色（白字蒙版染成按钮文字色），`opacity` 乘 alpha，贴在部件框内 `(ox,oy)`；大底图是 `<界面>__bgN`。按钮槽：normal ← off/normal_off/normal，over、on 依次回退，toggle / radio 有 `*_on` 选中态；`overlay` 按槽叠文字层，`nodata` / `cursor` 这类动态叠层要单独切出来、由界面按状态叠。
+- `names` 是**从前到后**的顺序（第一个在最上），base 类永远垫底。部件坐标是 1920×1080 屏幕绝对坐标（底图常是 1920×1440，下面是 4:3 延伸）。
+- 单选、对话框按钮上的字不在图里：`evals` 里 `DrawGenericPreferenceText` 指定 `uitexts` 的文字键，运行时画。
+- `scripts/kirikiri/ui_pbd_slice.py` 把一个界面切成「部件 × 槽」的 WebP + 布局 json；设置页这类几百个控件的界面，Ren'Py 里用「按布局通用绘制 + 控件名 / `exp` 命令 → 动作映射表」实现，映射不到的照原版灰显。
+
+### 几何与剧本（和第二部不同的地方）
+- 这一部 `envWidth/envHeight` 被注释掉：**env 坐标就是屏幕像素（g = 1）**，不能沿用 ×1.5。
+- leveloffset 改成 8 档且**档内插值**：`ord ≤ 第一档` 取第 0 档；否则在相邻两档间按 `(levels[i] − ord)/(levels[i] − levels[i−1])` 线性插值，超出后每 50 一档、钳到最后一对；局部偏移 `trunc(D·100/ord)`。
+- 立绘基图校正 `xoffset/yoffset` 让画布中心落在「位置 + 缩放×偏移」；单档大画布（约 3750×5313）。CG 差分表多是 `diff` 模式（`psdlayer.setDiff`：除最底层外只开同名层，再开命中层 `diff_id` 指的底图），不是 `seton`。
+- 新对象类别：手机聊天面板（`phoneclass`，剧本里一个对象，参与过渡——运行时做成动态图层）、上下居中遮条、SD 小人层；`bg_voice` 对象的 `imageFile.file` 是 `{fliptype: vlist, storage: bgv*.csv}` 背景人声时间表，不是图。
+- 对话框有多种模式（普通 / 他者视点 / H / 全屏小说），剧本用 `_meswinchange` 切换，小说模式按 `er` 清页。
+- 音效名后缀 `|RV_…`、语音名后缀 `|DL_…` 是混响 / 滤镜效果名，查文件前去掉。
+- **多声道分轨 BGM**（`<名>.opus` 4–8 声道 + `.mchx` 轨道表：`track 名 左 右`、`mute 名`）：Ren'Py 解多声道 opus 不可靠（快进时进程直接退出），预混成立体声：未静音的轨相加；`normal` / `door` / `tv` 这类是同一曲的不同版本，只取 `normal`。

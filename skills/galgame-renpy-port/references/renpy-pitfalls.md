@@ -84,3 +84,10 @@
 - **WSL 调 Windows 程序时环境变量没传过去**：要在 `WSLENV` 里声明变量名。
 - **从 SSH 启动的 Windows 进程**会在那次 SSH 调用结束时被收掉；长任务保持连接或用计划任务。
 - **等待后台进程别用 `pgrep -f`**：它会匹配到发起等待的那条命令本身，永远等不完。用 PID、日志标记或 flock。
+
+## 第三部补充
+
+- `default 名字 = …` 和同名函数会互相覆盖（`default ll_voeff = {}` 让 `ll_voeff(...)` 变成「dict 不可调用」）：存档变量和函数分开命名。
+- `config.history_length` 默认是 None（新工程模板里那行被注释），历史记录和任何依赖 `_history_list` 的功能（小说模式累积显示）都是空的。
+- Screen Language 属性值里的条件表达式要加括号：`thumb (A if t else Null())`，不加括号 lint 报「if 不是 bar 的子语句」。
+- 多声道（> 2）音频：Ren'Py 解码不稳，预混成立体声再打包。
