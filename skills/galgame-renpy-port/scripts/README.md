@@ -9,6 +9,7 @@
 | `kirikiri/` | `psb.py` | PSB / MDF 读取（KAGEX `.scn`、`.psb`、`.pimg`）→ Python 对象 |
 | | `krtext.py` | krkr 文本混淆（`FE FE 00/01/02`）解码；`--tree src dst` 整个目录转 UTF-8 |
 | | `convert_func.py` | KAGEnvironment 界面：`<界面>_<语言>.pimg` 图层 json + `_func/*.func` → 控件表 json（模板复制、单选组、条件绑定）；输入路径和界面清单在文件头常量里改 |
+| | `stand_state.py` | 立绘状态机（原版 `standimage.tjs` 规则）：基图 / 服装 / 姿势 / 表情，逐段换表情、部件不在当前基图时换基图、默认表情；运行时和静态检查共用 |
 | | `tlg.py` + `native/tlg5.c` | TLG5 → PIL 图像（`gcc -O2 -shared -fPIC -o native/libtlg5.so native/tlg5.c`） |
 | `entis/` | `noa.py` | Entis ERISA-Archive（`.noa`）列表 / 解包（无加密条目） |
 | | `cosasm.py` | cotopha_decompiler 导出的伪汇编 → 场景 IR |
@@ -16,6 +17,7 @@
 | `qlie/` | `qlie_unpack_v1.py` / `v3.py` / `v31.py` | QLiE FilePackVer 1.0·2.0 / 3.0 / 3.1 解包 |
 | | `inspect_abmp.py`、`dump_b_timeline.py` | ABMP（`.b`）结构解析、动画时间轴导出 |
 | | `dpng.py`、`normalize_dpng.py` | DPNG 分块图片 → 标准 PNG（原地转换） |
+| `renpy_android/` | `android_packs.py`、`android_dl.py`、`android_dl.rpy` | 超过 4 GB 的作品：小 APK + 首次启动在游戏里下载 RPA 素材包（确定性打包、断点续传、校验、多镜像），见目录里的 README |
 | `renpy_web/` | `patch_web_cache.py` | 替换 Ren'Py 网页版的 service worker：初始包和按需下载的素材存进 Cache Storage，条件请求确认 |
 | | `patch_web_index_ios.py` | 网页版 index.html 的 iOS 修正：主屏幕布局、不透明图标、短名、转屏比例；外壳提示按浏览器语言显示 |
 
