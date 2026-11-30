@@ -95,3 +95,15 @@
 - 「回到上一个选项」：在选项界面 `on "show"` 时登记当前回滚 identifier，不要在选项前一条语句登记（会退过头）；用前查 `renpy.get_identifier_checkpoints()` 确认还能回退。
 - 原版右键 / Esc 是「隐藏对话框」时：从 `game_menu` 键位移除，但各菜单界面要自己绑这两个键来关闭；从标题打开的界面「返回」用 `ShowMenu("main_menu")`，游戏中用 `Return()`。
 - 时长为 0 的动画段要直接跳过，不能停在那一段，否则后面的线性滚动（片尾字幕）不会开始。
+
+## 第五部补充（Ren'Py 8.5.2）
+
+- **自定义着色器取不到 sampler2D 统一量**（ShaderError / KeyError）：查表类滤镜改成多项式系数，用 vec4 统一量传入。
+- `ImageDissolve` 的软边宽度参数叫 `ramplen`；`ramp` 要传列表，传整数会报 `len()` 错。
+- `config.voice_sustain` 不是配置项，要写 `default preferences.voice_sustain = True`。
+- `define 名字 = Character(...)` 会覆盖同名的运行时对象：说话人变量起独立的名字，别和运行时模块同名。
+- 多个文件各写一份 `translate <语言> strings`，同一句 old 重复定义会直接报错。人名、选项这类短串更好的做法是生成时把两种语言都带上、运行时按当前语言挑，也能避免「同名不同人」的映射错误。
+- `window` 默认 `xalign 0.5`：只写 `xpos` 时窗口以 xpos 为中心、左半截出屏，要同时写 `xanchor 0 yanchor 0`。
+- 定义了 `label main_menu` 会替换掉主菜单界面；标题 BGM 之类放在 `label before_main_menu`。
+- Transform 里的浮点 `xpos` / `xsize` 会被当成比例：像素坐标一律用 `absolute()` 或转成整数。
+- `Displayable.visit()` 要返回 displayable 列表，返回路径字符串会出错。
