@@ -87,18 +87,28 @@ def main():
                     bad.append(f'{plat}: {hit[0]} 看起来就是 Ren\'Py 默认图（{r}）')
                     break
     if a.apk:
+        ## AAPT2 会把 res/ 下的文件名混淆（res/0Z.png），只能按内容找：
+        ## 必须有和本作前景 / 背景层相似的图，且不能有和 Ren'Py 默认前景相似的图
         z = zipfile.ZipFile(a.apk)
-        names = [n for n in z.namelist() if n.startswith('res/') and n.endswith('.png') and ('launcher' in n or 'icon' in n)]
-        if not names:
-            bad.append('apk: 找不到启动图标 png')
-        fg = Image.open(os.path.join(a.project, 'android-icon_foreground.png')) if os.path.exists(
-            os.path.join(a.project, 'android-icon_foreground.png')) else None
-        for n in names:
-            im = Image.open(io.BytesIO(z.read(n)))
-            for r, d in dfl_im:
-                if 'android-icon' in r and similar(im, d) and not (fg is not None and similar(im, fg)):
-                    bad.append(f'apk: {n} 是 Ren\'Py 默认图标')
-                    break
+        ims = []
+        for n in z.namelist():
+            if n.startswith('res/') and n.endswith(('.png', '.webp')) and not n.endswith('.9.png'):
+                try:
+                    im = Image.open(io.BytesIO(z.read(n)))
+                    im.load()
+                except Exception:
+                    continue
+                if min(im.size) >= 48:
+                    ims.append((n, im))
+        mine = [Image.open(os.path.join(a.project, f)) for f in ('android-icon_foreground.png', 'android-icon_background.png')
+                if os.path.exists(os.path.join(a.project, f))]
+        dfg = [d for r, d in dfl_im if r.endswith('android-icon_foreground.png')]
+        if not any(similar(im, m) for _, im in ims for m in mine):
+            bad.append('apk: 找不到本作的启动图标（res/ 里没有和 android-icon_* 相似的图）')
+        for n, im in ims:
+            if any(similar(im, d) for d in dfg) and not any(similar(im, m) for m in mine):
+                bad.append(f'apk: {n} 是 Ren\'Py 默认启动图标')
+                break
     if bad:
         print('图标检查失败：')
         for x in bad:
