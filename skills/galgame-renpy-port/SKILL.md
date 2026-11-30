@@ -93,7 +93,7 @@ Ren'Py 本身的坑集中在 [references/renpy-pitfalls.md](references/renpy-pit
 
 ## 文件索引
 
-- 引擎参考：[engine-qlie.md](references/engine-qlie.md)、[engine-kirikiri.md](references/engine-kirikiri.md)、[engine-entis.md](references/engine-entis.md)、[engine-artemis.md](references/engine-artemis.md)、[engine-bgi.md](references/engine-bgi.md)（含民间汉化提取）、[new-engine.md](references/new-engine.md)（未知引擎怎么下手）
+- 引擎参考：[engine-qlie.md](references/engine-qlie.md)、[engine-kirikiri.md](references/engine-kirikiri.md)、[engine-entis.md](references/engine-entis.md)、[engine-artemis.md](references/engine-artemis.md)、[engine-bgi.md](references/engine-bgi.md)（含民间汉化提取）、[engine-leaf.md](references/engine-leaf.md)、[new-engine.md](references/new-engine.md)（未知引擎怎么下手）
 - 通用参考：[assets.md](references/assets.md)、[generator-runtime.md](references/generator-runtime.md)、[ui.md](references/ui.md)、[verification.md](references/verification.md)、[packaging-web.md](references/packaging-web.md)、[renpy-pitfalls.md](references/renpy-pitfalls.md)
 - 模板：[templates/引擎语义.md](templates/引擎语义.md)、[templates/移植进度总览.md](templates/移植进度总览.md)、[templates/progressive_download.txt](templates/progressive_download.txt)
 - 脚本：[scripts/README.md](scripts/README.md)
