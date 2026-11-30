@@ -15,6 +15,9 @@
 - 图片：`.tlg`（TLG5 / TLG6）→ `scripts/kirikiri/tlg.py`（TLG5，C 扩展 `native/tlg5.c`）；`.pimg` 是 PSB 图层包。
 - 剧本：`.scn` / `.psb` 是 PSB（常带 `mdf` zlib 外壳）→ `scripts/kirikiri/psb.py`。
 - 系统脚本 `*.tjs` 可能是 TJS2 字节码（`TJS2100`），用 TJS2 反编译器还原后再读。**一定要读**：动作、透视、过渡、文字速度、存档全在这里。
+- **剩下没还原名字的文件要逐个认领，不能整类判定「用不到」**：拿剧本 / 图层表 / UI 表里引用但找不到的名字当候选，算封包的文件名哈希（Hxv4 是 BLAKE2s）和未还原条目比对。实测「202 张没名字的 PNG 都是缩略图」的判断里混着 3 张成人版注意事项页；漏转的 3 个效果音、32 个立绘身体层也是这样认回来的。
+- **成人 / 补丁包的目录结构可能和主包不同**：例如裸体差分的身体层直接放在补丁包根目录，而不是 `fgimage/<角色>/`。转换脚本按图层表找文件时，主目录找不到要回退到补丁包，并把还缺的层标出来（不要静默跳过）。
+- **`dummy` 之类目录里有同名占位图**（纯灰、同尺寸）：按「后面的覆盖前面的」合并来源时，真图必须排在占位图之后；转换时检查最终产物里有没有占位图（按 md5）。
 
 ## `.scn`（KAGEX 编译后剧本）
 
@@ -30,7 +33,10 @@
 - `["envupdate", "update", [ops], "wait", {...}, "trans", {...}, "pretrans", [...]]`。op：`["new", 名, 类别]`、`["del", 名]`、属性字典（`redraw.imageFile`、`action`、`showmode`、`hideact`、音频 `replay`）。
 - **同步还是异步过渡**：`wait.list` 以 `None` 开头 = 等过渡结束再出文字（Ren'Py `renpy.with_statement`），否则过渡和文字同时进行（`renpy.transition`）。
 - **动作（action）**：照系统脚本 `action.tjs` 实现。列表里每个 handler 是一步，按顺序执行；`@` 指「添加动作那一刻」的属性值；`MoveAction` 的 accel 有 `acdec / accel / decel / accos / const` 或数字（0 匀速、±1 二次、其他取幂）；`SinAction` / `RandomAction` 叠加在绝对值上，没有 `time` 就无限循环；同一属性出现两个动作列表时后者顶掉前者。动作起始时刻不要进存档，读档后按「已播完」处理。
-- **对象级过渡**：没有整场过渡、对象带 `trans` + `hideact` 时，旧画面留一份照 `hideact` 淡出。
+- **对象级过渡**：没有整场过渡、对象带 `trans` + `hideact` 时，旧画面留一份照 `hideact` 淡出。**隐藏（`showmode 2`）时旧层先执行这条的 `action`（例如切入退场的滑出），再叠 `hideact`**；`wait` 的 `mode 0` 要等这份淡出的副本，否则下一段过渡提前开始。
+- **同一个图文件的重绘只改传入的选项**（`world.tjs updateImage`）：剧本里大量重绘只给 `.stand` 文件名、不给 dress / pose / face，若把选项整个替换成空，立绘会变回第一套衣服、脸缺部件。换了文件才整体重建。
+- **`redraw.clip`（切入遮罩）**：`affinelayer.tjs` 的 `onPaint → clipAlphaRect`，遮罩图按**屏幕坐标**贴在 `(clipx, clipy)`（属性，可带动作），乘到整个图层的不透明度上，遮罩外透明。Ren'Py：`AlphaMask(Fixed(带变换的对象, 全屏), Fixed(Transform(遮罩, 位置函数), 全屏))`，外层固定在 (0,0)。`msgwin` 头像也有 `facemask`，随对话框头像一起做。
+- **图层顺序**：原版所有环境图层统一按 `zpos`（`orderzpos` = zpos + offsetz + originz，再比 `order`）排序（`world.tjs isUnder`），`envinit.tjs` 的 `objectList` 还按对象名给初值 `zorder`（例如切入背景 `ctbase*` 101、切入边条 `ctbar*` 630、白场 620）。移植时若按类别分段排 zorder，切入背景会整块压在人物上（切入里看不到人）——至少要让同一段演出里互相穿插的类别按 zpos 一起排。
 
 ## 透视与立绘
 
@@ -39,6 +45,11 @@
 - `rightHandMode` 默认开：`xpos / ypos / leveloffset` 的 **y 轴向上**。
 - 立绘多档（如 200 / 150 / 100 / 54%）：选「比例 ≥ 当前缩放」的最小一档，再按 1/比例 缩放。**各档美术不是同一张图的等比缩放**，要按档原生像素显示。`.stand` 给每档偏移，剧本里的 `leveloffset "#x0,y0,…"` 可以覆盖，下标按 standLevels 排。
 - 立绘 = 身体层 + 表情层（眉 / 目 / 口 / 汗 / 頬）组合，图层表在 `<基名>_<档>.txt`。
+- **立绘选图要照 `standimage.tjs`（StandImage）维护状态，不能每次只拿选项现查**（`scripts/kirikiri/stand_state.py`）：
+  - 立绘信息按**基图**分（`<基图>_info.txt`）；`fgname` 按前缀归到 `facegroup`（取最后一个匹配的组），组里第一项是默认部件。info 里没有 `face` 行时，默认表情 = 各组第一项拼起来——第一次显示不带选项的立绘也要有脸。
+  - `setOptions` 依次 dress → pose → 表情；`a:b:c` 形式的表情逐段 `setFace`，空段跳过。
+  - 部件不在当前基图、但在同服装的另一套基图里时，**切到那套基图**（同服装下按 `.stand` 的基图顺序取第一个含它的），姿势在新基图没有就取该服装的第一个姿势。剧本里写「正面姿势 + 只有斜向才有的部件」时，原版画面其实是斜向。
+  - 最后 `checkPoseFace`：第 i 段不属于当前基图第 i 组的换成该组第一项，段数多于组数的截掉。
 
 ## UI
 
