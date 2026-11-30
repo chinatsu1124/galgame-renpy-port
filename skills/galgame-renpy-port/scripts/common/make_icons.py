@@ -69,6 +69,7 @@ def main():
     ap.add_argument('--crop')
     ap.add_argument('--fill-missing', action='store_true')
     ap.add_argument('--logo')
+    ap.add_argument('--logo-width', type=float, default=0.92, help='logo 占安全区宽度的比例')
     ap.add_argument('--presplash')
     ap.add_argument('--web', action='store_true')
     ap.add_argument('--desktop', action='store_true')
@@ -81,13 +82,13 @@ def main():
     logo = Image.open(a.logo).convert('RGBA') if a.logo else None
     bg = square(art, crop, 432)
     bg.save(os.path.join(P, 'android-icon_background.png'))
-    logo_layer(logo, 432).save(os.path.join(P, 'android-icon_foreground.png'))
+    logo_layer(logo, 432, width=a.logo_width).save(os.path.join(P, 'android-icon_foreground.png'))
     Image.new('RGBA', (432, 432), (255, 255, 255, 255)).save(os.path.join(P, 'android-icon_mask.png'))
     ps = a.presplash or next((os.path.join(P, f) for f in ('web-presplash.jpg', 'web-presplash.png') if os.path.exists(os.path.join(P, f))), None)
     if ps:
         Image.open(ps).convert('RGB').save(os.path.join(P, 'android-presplash.jpg'), quality=90)
     full = square(art, crop, 512)
-    full.alpha_composite(logo_layer(logo, 512, safe=0.86))
+    full.alpha_composite(logo_layer(logo, 512, safe=0.86, width=a.logo_width))
     if a.web:
         full.convert('RGB').save(os.path.join(P, 'web-icon.png'))
     if a.desktop:
