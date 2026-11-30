@@ -21,7 +21,23 @@
 - 密钥和 SDK 路径必须纯 ASCII（中文 / 空格会让 Gradle 签名出错）。
 - 工程里的 `android.json` 保持 `update_keystores=false`，在暂存副本里改成 `true`（否则 Gradle「Cannot convert 'null' to File」）。
 - versionCode = max(时间戳, numeric_version)，保证递增。
-- **自适应图标**：只显示中间约 2/3 的圆 / 圆角区域。前景图把完整图标缩到 432 画布中间 288 的区域，背景纯色，带 logo 的图标也不会被裁。
+- **自适应图标**：只显示中间约 2/3 的圆 / 圆角区域。前景图把完整图标缩到 432 画布中间 288 的区域，背景纯色，带 logo 的图标也不会被裁。只有横幅 logo 的作品不要直接缩进去（桌面上太小）：背景层用主视觉以女主为中心的方形裁切，前景层放透明 logo 到安全区底部（`scripts/common/make_icons.py`）。
+
+## 发布前：各平台图标不能是 Ren'Py 默认图
+
+工程根目录缺哪个文件，对应平台就**静默**用 Ren'Py 自带的默认图，打包不报错（真实事故：一部作品的安卓版桌面图标是 Ren'Py 默认图，发布后才被用户发现）。
+
+| 平台 | 文件（放在工程根目录，不是 game/） |
+|---|---|
+| Windows | `icon.ico` |
+| macOS | `icon.icns`（Pillow 能直接写） |
+| 网页 | `web-icon.png`、`web-presplash.jpg` |
+| 安卓 | `android-icon_foreground.png`、`android-icon_background.png`（432²），`android-presplash.jpg` |
+
+- `scripts/common/check_icons.py <工程> [--sdk <SDK>] [--apk <apk>]`：检查齐全、且和 SDK 里的默认图（`rapt/templates/`、`web/web-presplash.jpg`）不同（按 md5 和感知哈希；纯色背景层只比文件）。**打包脚本在打包前调用，失败就停**；安卓打完再带 `--apk` 查一遍 APK 里的启动图标。
+- `scripts/common/make_icons.py <工程> --fill-missing`：用已有的 `web-icon.png` / `web-presplash` 补齐缺的文件，不动已有的。
+- 补图前先看一眼现有图标：自动生成器不要对已经发布过、图标正常的工程整体重跑（会覆盖原图标）。
+
 
 ## 网页版（RenPyWeb）
 
