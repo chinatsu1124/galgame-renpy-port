@@ -23,6 +23,18 @@
 - **数据里的字符串显示出错 / 报 `SyntaxError`**：`text` 会把 `[...]` 当变量插值（如流程图标题 `[ CHAPTER 1-1 ]`）。显示来自数据的文字一律加 `substitute False`。
 - **字体太大**：按全部剧本 + 界面字符串 + 常用标点用 fontTools 裁子集（思源黑体三种 37 MB → 6 MB）；改了文字要重裁。
 - 描边 + 阴影：`outlines [(1, "#00000050", 1, 2), (1, "#000000", 0, 0)]` = 1px 描边 + 偏移 (1,2) 的半透明阴影。
+- **带描边的文字整体右下偏移**：Ren'Py 给描边留边距，文字向右下移「最大描边宽度」。要和原版逐像素对位时，样式里 `xoffset` / `yoffset` 设成负的最大描边宽度。
+- **自制 TTF 行高多 1px**：ascent / descent 在目标字号下不是整数像素时会被各自取整。选 UPM 让两者都是整数，例如 28px 用 UPM 1400、1200 / 200。
+- **按语言 / 模式切字体**：在 `translate None python:` 和 `translate japanese python:` 块里调用一个设置样式的函数（切语言时会重跑）。运行中切换模式就改 persistent 后调 `renpy.change_language(当前语言, rebuild=True)`。`config.change_language_callbacks` 在 8.5 里没有任何调用点，挂上去不会执行。去掉某语言的 `translate <语言> style` 块，否则它会盖掉函数设的字体。
+
+## 图片字库（位图字体）
+
+`renpy.register_bmfont` 能用，但大字库（几千字、几张页图）会踩到这些坑。建议自己写一个继承 `renpy.text.font.ImageFont` 的类，直接放进 `renpy.text.font.image_fonts[(名字, 字号, False, False)]`：
+- **启动时全量切字、改窗口大小时全量重缩**：`load_fonts()` 启动就让每个图片字库切好全部字形；窗口不是原生分辨率时 `ScaledImageFont` 又把整套字逐个 smoothscale。改成按需：`chars` 用带 `__missing__` 的 dict，首次用到才从页图切出 / 缩放；页图首次用到才载入。缩放版要替换 `renpy.text.font.ScaledImageFont`（`get_font` 运行时按模块全局名调用它），对自己的类返回按需缩放的版本，其他照旧。
+- **缺字直接抛异常**（`Character … not found in image-based font`），整句报错。在 `glyphs()` 里把字库里没有的字换成「□」。
+- **彩色字形的颜色错乱（描边变红褐）**：8.5 的 `renpy.display.module.premultiply_alpha` 输出的字节顺序整个颠倒（实测 (33,46,56,255) → (255,56,46,33)），`ImageFont.load_image` 就用它。白字看不出来，彩色描边就错了。页图在构建时就**预乘好**，运行时只 `renpy.display.pgrender.copy_surface(im.Image(f).load(unscaled=True))`。
+- **outlines 对图片字体无效**：图片字体不会被膨胀，outlines 只会画几份平移的重着色副本。描边烘进字形，样式 `outlines []`。颜色不是纯白时会触发重着色（`config.recolor_sfonts`），烘好颜色的字形用 `color "#ffffff"`。
+- 固定字号：图片字体按 `(名字, 字号)` 注册，样式的 `size` 必须和注册时一致，否则会被当成文件名去找字体。
 
 ## 过渡与时序
 
