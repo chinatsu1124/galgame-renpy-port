@@ -143,3 +143,12 @@
 ## 没有 gui 样式时
 
 - `vpgrid` / `viewport` 的 `scrollbars "vertical"` 在没有 gui 样式的工程里，默认滚动条会占满整个宽度，内容区宽度为 0，界面一行都不显示：去掉 scrollbars，或自己给滚动条样式。
+
+## 界面复用（`use`）与动作
+
+- `SetScreenVariable` / `ToggleScreenVariable` 作用在**当前顶层界面**上：在被 `use` 的子界面里用它改子界面自己的 `default` 变量，会报「The 'xxx' screen variable does not exist」。子界面要自己的开关状态时用 store 变量（`default` + `SetVariable`），或者由顶层界面传参。
+- 同一 `tag menu` 的界面互相切换（存档页 ↔ 读档页）触发的是 `on "replace"`，不是 `on "show"`；进界面时要做的事（播系统语音）两个事件都要接。
+- 按钮上的字要放进 `button` 里面当子组件，`hover_color` / `selected_color` 才会随按钮状态变；另起一个 `frame` 叠在按钮上的字永远是 idle 色，也不会跟着按钮的变换（悬停上浮）一起动。
+- 同一段文本在不同窗口模式下排版不同（例如小说模式才需要段首空行）时，生成器写成自定义自闭合标签（`config.self_closing_custom_text_tags`），标签函数按当前模式返回文字；不要在 say 屏幕里改 `what`（会破坏逐字显示）。
+- 多语言字体用 `translate <语言> style <样式>: font …`：切换语言时 Ren'Py 先还原 init 时的样式再套 translate。只在 Python 里按语言选字体、但 say / 历史 / 确认框的样式写死一种字体，会让日文、繁中正文都用简中字形。
+- 带条件的选项（如「H 选项固定」）：原作常在**可选项只剩一个时不显示、直接执行**，一个都没有时继续走后续分支。生成时先算可选项列表再决定出不出 `menu`，否则会出现只有一个按钮的选项框。

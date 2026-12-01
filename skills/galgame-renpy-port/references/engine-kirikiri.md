@@ -140,3 +140,15 @@
 - 对话框有多种模式（普通 / 他者视点 / H / 全屏小说），剧本用 `_meswinchange` 切换，小说模式按 `er` 清页。
 - 音效名后缀 `|RV_…`、语音名后缀 `|DL_…` 是混响 / 滤镜效果名，查文件前去掉。
 - **多声道分轨 BGM**（`<名>.opus` 4–8 声道 + `.mchx` 轨道表：`track 名 左 右`、`mute 名`）：Ren'Py 解多声道 opus 不可靠（快进时进程直接退出），预混成立体声：未静音的轨相加；`normal` / `door` / `tv` 这类是同一曲的不同版本，只取 `normal`。
+
+### 完成度审查补充（同一部，第二轮）
+- **派生旗标要写回 `f`**：`SetBranchFlags(tag, v)` 写完 `sf[tag] = f[tag] = v` 后调 `UpdateBranchFlags()`，按流程图数据把派生旗标（`sel16_flag` 之类）**重算并写进 `f`**；`nexts` 的 `f.xxx == 1` 读的就是它。只在 `CheckBranchFlags` 的临时字典里算会让共通线分支、条件换装、CG 差分一起走错。读旧档时按已记录的选项键补算一次；回想前的选择（眼镜 / 内衣之类）也走 `SetBranchFlags`。
+- **流程图子场景的出口**：`nexts` 里 `storage=start.ks target=*backto_scnchart` 不是「回标题」，是 `scnchart_back`：从标题跳进来的回标题并重开流程图，从游戏里跳进来的回到跳转前的现场（原版保存了 pcflags / pflags；Ren'Py 里跳转前存一个临时档，出口处读回）。
+- **音频对象类别**：除了 `bgm` / `se` / `loopse`，还有 `live`（演奏，parent bgm、音量取设置页「演奏」、算进音乐鉴赏的 `bgm_` 旗标）和 `liveout`（尾奏单发、不循环）。没注册的类别遇到 `replay` 被当成 SE 去 `se/` 目录找文件，整段 Live 无声。
+- **`filegain.csv`**：文件名（末尾可 `*`）→ dB，完全匹配 + 最长的通配匹配相加，再叠在 `soundgain.csv` 的区分增益上；BGV 的群众声常有 −9 dB。
+- **手机聊天的延迟消息**：`phonechat` 只有 `delay`（没有 `add`）的条目进延迟队列，`sync` 开始计时，队首等 `delay` ms 后进日志并播自带语音，再等下一条（快进时 1/16）。
+- **`%n[N];`** 是换 N 行（`xr`），主要出现在小说模式句首；小说模式每句另起一行时，句首的第一个换行已经隐含，多出来的才是段间空行。ADV 模式里句首换行没有意义——生成器可以把句首 `%nN;` 编成自定义文字标签，按当前窗口模式决定输出几行。
+- **系统语音名 → 文件**：`main/sysse.ini` 的 `sysvo.format.<名> = %s_<后缀>`（`option` → `_config`、`asktitle` → `_titleback`、`askexit` → `_end`、`onexit` → `_goodbye` …）；按前缀模糊匹配会把 `title` 匹配到 `titleback`。触发点：标题 `[sysvoice random]` 换角色后 `title`、打开存读档 / 设置 / 履历 / 流程图 / 从标题进鉴赏、确认框按消息类型。
+- **按钮文字样式**在 `ctxfontprefs.toml` 的 `uitext_*`（`evals` 里 `DrawGenericPreferenceText(键, "uitext_btn.xxx")` 的第二个参数）：普通按钮 / 单选 22px 居中不变色，复选框 18px 左对齐、悬停变色，有 `areas.text` 的部件画在文字区里。统一画成一种样式会压住复选框。
+- **预渲染位图字库 `.tft`**（`TVP pre-rendered font`）：头 22 字节魔数 + 版本 + 字符宽(2) + `u32 字数, 字表偏移, 索引偏移`；字表是升序 UTF-16 码，索引每项 20 字节 `{u32 数据偏移, u16 宽, u16 高, i16 originX, i16 originY(基线以上), i16 incX, i16 incY, i16 inc, u16}`；位图 65 级灰度（0..64），≥0x41 表示重复上一个值 (v−0x40) 次。日文正文字库通常只含剧本用到的字（几千字），多个字号各一份，矢量化取最大的那份。
+- **各语言字体看 `deffontmap.tjs`**：`MessageDefault` / `SystemDefault` 按 `lang_jp / lang_cn / lang_tw` 分别映射（同一作品里中文正文是思源黑体 B、繁中界面是 R、日文是位图字库）。汉化补丁可能改了这张表，以实际发行的汉化版为准，两份都记下来给用户选。
