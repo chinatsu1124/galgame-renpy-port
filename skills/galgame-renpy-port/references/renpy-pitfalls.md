@@ -69,6 +69,7 @@
 - **按钮事件里调用会交互的函数崩溃**：`renpy.movie_cutscene` / `renpy.pause` 等在按钮 `Function` 里调用会嵌套 `ui.interact` 报错。鉴赏里播影片用 `Replay("播放用 label", scope={…})` 进独立上下文；回想结束后恢复音乐用 `config.after_replay_callback`。
 - **screen 里的 lambda 读不到 screen 变量**：screen 作用域不是闭包，`lambda: fpage == p` 调用时报 NameError。要么用默认参数固化，要么写 `Action` 子类在 `__call__` / `get_selected` 里用 `renpy.current_screen().scope`。
 - **页签按钮一直显示「选中」**：`ShowMenu("同一个 screen", 参数)` 的 `get_selected` 只看那个 screen 是否在显示。不想要选中态时包成 `Function(renpy.run, ShowMenu(...))`。
+- **CG 鉴赏切差分时报 `unexpected keyword argument '_transition'`**：`Show` / `Hide` 的转场参数叫 `transition`，`ShowMenu` 的才叫 `_transition`。给 `Show` 写 `_transition=` 会被当成界面参数传进 screen，lint 查不出来，要点到第二张才报错。写 `Show("cg_view", transition=Dissolve(…), ids=ids, k=k + 1)`。鉴赏冒烟要全解锁后点一个有多张差分的格子，一直点到返回列表。
 - **每 20ms 轮询的 timer 让界面卡顿**：`Function(..., _update_screens=False)`，真有变化时再 `renpy.restart_interaction()`。
 - **自动图像扫描把文件名当修饰符**：几万个素材、名字带 `@` 时，在 `init -999` 设 `config.image_directories = []`（`define` 在 init 0 太晚），运行时按路径引用。
 
