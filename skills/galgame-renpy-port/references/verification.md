@@ -90,3 +90,7 @@
 
 - 冒烟脚本结束时别 `pkill` 本工程所有 renpy 进程，按自己启动的进程树结束；标记文件、traceback 路径按代理分开（环境变量指定），否则会互相打断、误读别人的结果。
 - 测试会改 persistent 和存档：测试前备份，或把存档目录隔离到临时目录（`config.savedir` 指向临时目录），测完恢复。
+
+## 截图与网页版验证的两个坑
+- **Windows 会话 0 屏幕太小**：通过 SSH 启动的进程在会话 0，虚拟桌面只有约 1024 宽，Ren'Py 窗口被压到 922×518，看不清字形细节。要 1:1 截图就用一次性计划任务（`schtasks /create … /it`，用 pythonw，不弹控制台）在用户的桌面会话里启动：窗口放屏幕外、`SDL_WINDOW_NO_ACTIVATION_WHEN_SHOWN=1` 不抢焦点、`SDL_AUDIODRIVER=dummy` 不出声，跑完删除任务。桌面有 DPI 缩放时截图是 2 倍尺寸，正好当高分屏效果看。
+- **无头 Chrome 测网页版会误报「下载失败」**：`--virtual-time-budget` 到时就结束，正在下载的 game.zip 被中断，外壳显示 network error。要确认网页版能进标题，用真实浏览器标签页，或者直接 curl 完整下载入口文件确认 200 和大小。
