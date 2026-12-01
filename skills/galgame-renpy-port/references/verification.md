@@ -94,3 +94,11 @@
 ## 截图与网页版验证的两个坑
 - **Windows 会话 0 屏幕太小**：通过 SSH 启动的进程在会话 0，虚拟桌面只有约 1024 宽，Ren'Py 窗口被压到 922×518，看不清字形细节。要 1:1 截图就用一次性计划任务（`schtasks /create … /it`，用 pythonw，不弹控制台）在用户的桌面会话里启动：窗口放屏幕外、`SDL_WINDOW_NO_ACTIVATION_WHEN_SHOWN=1` 不抢焦点、`SDL_AUDIODRIVER=dummy` 不出声，跑完删除任务。桌面有 DPI 缩放时截图是 2 倍尺寸，正好当高分屏效果看。
 - **无头 Chrome 测网页版会误报「下载失败」**：`--virtual-time-budget` 到时就结束，正在下载的 game.zip 被中断，外壳显示 network error。要确认网页版能进标题，用真实浏览器标签页，或者直接 curl 完整下载入口文件确认 200 和大小。
+
+## 全剧本爬行用 slow 跳过
+- Ren'Py 的 `config.skipping = "fast"` 会**整句跳过 say 语句**（`character.py`：fast skipping 时直接 return，不建文字、不渲染），爬行只验证了 Python 和跳转；文字标签、注音、字体缺字、对话框界面的异常都测不到。爬行用 `"slow"` 跳过（每句真正显示一帧），7 万句约 40–60 分钟。日志别只靠启动器回显，结束后拷 `log.txt`。
+
+## 共享 WSL 的内存
+- WSL 虚拟机有内存上限（例如 12 GB）。在 WSL 里对 `/mnt/d` 上的大文件做 mmap + 大量切片、或把整份剧本 PSB 展开成 Python 对象（单个进程可到数 GB），会把整个发行版挤崩：所有 `wsl` 会话报 `Wsl/Service/E_UNEXPECTED`，**别的代理在 WSL 里的任务一起被杀**。
+- 大封包解析放到 Windows 侧 Python：顺序分块读找帧头、不挂 mmap 视图；每个文件开子进程解析（`Pool(maxtasksperchild=1)`），只取需要的字段（懒解析，不展开大数组；数组长度超出缓冲区就判坏数据放弃）；另起一个看门狗按工作集大小杀进程。
+- lint、冒烟、爬行也可以不经 WSL：PowerShell 里直接跑 Windows 版 SDK（`lib\py3-windows-x86_64\python.exe renpy.py <工程> lint <输出文件>`）和冒烟脚本，结果文件放 `D:` 再取回。
