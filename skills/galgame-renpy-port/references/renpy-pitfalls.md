@@ -51,6 +51,12 @@
 - **读档后画面缺东西**：读档只恢复存档时的显示列表，运行时自己维护的层（常驻黑底、粒子、对话框装饰）要在 `after_load` 里补。
 - **冒烟脚本污染了用户偏好**：改 `_preferences` 前深拷贝，结束时 `renpy.game.preferences = store._preferences = renpy.game.persistent._preferences = 原对象` 再保存。persistent 里的解锁状态同理。
 
+- **重新生成剧本后旧档读不回 / `return` 报错**：Ren'Py 给语句起的名字（存档里的恢复点、`call` 的返回地址）靠上一版 `.rpyc` 沿用。生成器只删 `.rpy`、保留 `.rpyc`（生成完再清没有 `.rpy` 的孤儿 `.rpyc`）。生成的每个 `call` 都写 `from <固定名>`，名字用「作品_文件_字节码偏移」这类不随生成顺序变的值，手写入口的 `call` 也要加。发布前定稿一次，之后不要再随意清 `.rpyc`。
+- **读档后演出计时被清零或多算了离线时间**：读档回到上一个检查点，把检查点之后的 python 语句在读档时刻重跑一遍（`StartTimer` 之类会拿到读档时间）；8.5.2 实测 `config.after_load_callbacks` 执行时存档里的 store 还没就位。做法：`config.save_json_callbacks` 把「已过多久 / 还剩多久」写进存档元数据（存档那一刻的实时值），包一层 `renpy.load` 把要读的档的元数据放进 `renpy.session`，到读档后第一次交互（`config.start_interact_callbacks`）或计时等待算剩余时间之前再接到现在。只在 store 里存绝对时间戳的写法读档后必错。
+- **A/B 两段的 BGM 读档后只剩循环段**：`play(A)` + `queue(B, loop=True)` 后音乐上下文只记得 B。读档后按存档里的曲号重起 A→B，音量用 `MV` 之类改过之后的值（音量变化也要记进存档状态）。
+- **自绘选项界面没有选项前自动存档**：`config.autosave_on_choice` 只在 `menu()` 里生效。用 `call_screen` 显示选项时，调用前自己 `renpy.force_autosave(True)`（`renpy.game.after_rollback` 时跳过）。存档卡片要显示台词摘录就在每次交互时写 `save_name`，`FileSave`、`QuickSave` 和自动存档都会用它。
+- **停在 `extend` 续句上切语言，前半句还是旧语言**：SDK 的 `extend` 拼的是上一句已显示的 `_last_say_what`，切语言只按新语言重跑当前这句的翻译块。记下本句各段的翻译 id 和语言，续句执行前按当前语言从 `translator.default_translates` / `language_translates` 重建前缀。来源链拼不出当前前缀时不要动（快速跳读会跳过 `begin` 回调）。切语言时 Ren'Py 原地重跑本句、不回滚 store，重建后要同步记下的语言。
+
 - **`.rpy` 里以 `__` 开头的名字被改名**：Ren'Py 会把 `__名字`（连字符串里出现的也算）改成文件私有名，`eval` 环境里的变量不要用双下划线开头。
 - **label 回调里 `seen_label` 永远为真**：`Label.execute` 先 `mark_seen` 再调 `config.label_callbacks`。要判断「这个场景以前读完过」得自己记（进入下一个场景时把上一个登记为已读）。
 - **`default` 变量当跨上下文交接值不可靠**：开新游戏时会重新赋默认值。从标题菜单把参数交给 `Start("label")` 用不带 `default` 的 store 属性。
@@ -70,6 +76,7 @@
 - **screen 里的 lambda 读不到 screen 变量**：screen 作用域不是闭包，`lambda: fpage == p` 调用时报 NameError。要么用默认参数固化，要么写 `Action` 子类在 `__call__` / `get_selected` 里用 `renpy.current_screen().scope`。
 - **页签按钮一直显示「选中」**：`ShowMenu("同一个 screen", 参数)` 的 `get_selected` 只看那个 screen 是否在显示。不想要选中态时包成 `Function(renpy.run, ShowMenu(...))`。
 - **CG 鉴赏切差分时报 `unexpected keyword argument '_transition'`**：`Show` / `Hide` 的转场参数叫 `transition`，`ShowMenu` 的才叫 `_transition`。给 `Show` 写 `_transition=` 会被当成界面参数传进 screen，lint 查不出来，要点到第二张才报错。写 `Show("cg_view", transition=Dissolve(…), ids=ids, k=k + 1)`。鉴赏冒烟要全解锁后点一个有多张差分的格子，一直点到返回列表。
+- **音乐鉴赏 / 音声剧场退出后标题没声音**：标题 BGM 在 `before_main_menu` 起，从标题 `ShowMenu` 出去再回来不会重跑。离开这类界面时检查 music 通道，放的不是标题曲（试听中，或试听后已停）就重新起标题曲。用 `on "replaced"` / `on "hide"` 和退出按钮、右键都走同一个函数。
 - **每 20ms 轮询的 timer 让界面卡顿**：`Function(..., _update_screens=False)`，真有变化时再 `renpy.restart_interaction()`。
 - **自动图像扫描把文件名当修饰符**：几万个素材、名字带 `@` 时，在 `init -999` 设 `config.image_directories = []`（`define` 在 init 0 太晚），运行时按路径引用。
 
