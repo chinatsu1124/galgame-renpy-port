@@ -152,3 +152,16 @@
 - 同一段文本在不同窗口模式下排版不同（例如小说模式才需要段首空行）时，生成器写成自定义自闭合标签（`config.self_closing_custom_text_tags`），标签函数按当前模式返回文字；不要在 say 屏幕里改 `what`（会破坏逐字显示）。
 - 多语言字体用 `translate <语言> style <样式>: font …`：切换语言时 Ren'Py 先还原 init 时的样式再套 translate。只在 Python 里按语言选字体、但 say / 历史 / 确认框的样式写死一种字体，会让日文、繁中正文都用简中字形。
 - 带条件的选项（如「H 选项固定」）：原作常在**可选项只剩一个时不显示、直接执行**，一个都没有时继续走后续分支。生成时先算可选项列表再决定出不出 `menu`，否则会出现只有一个按钮的选项框。
+
+## 完成度审查时查出的 Ren'Py 坑（第二批）
+
+- **store 里的 `dict` 是 RevertableDict**：`init python` 里用 `json.load` 读进来的普通 dict，`isinstance(x, dict)` 为 **False**（`list` / `set` 同理）。拿它过滤界面控件表，整页控件会**静默不画**（不报错、lint 也查不出）；试听表这类分支也会走错。判断用 `hasattr(x, "get")` 或 `collections.abc.Mapping`。设置页「只有底图、按钮全没了」先查这个。
+- **`AlphaMask` 只用遮罩的 alpha**：灰度遮罩图（不透明 RGB）先把红通道写进 alpha：`im.MatrixColor(Image(mask), im.matrix(0,0,0,0,1, 0,0,0,0,1, 0,0,0,0,1, 1,0,0,0,0))`（ImageDissolve 内部也是这么做的）。
+- **新注册的混音器音量缺省是 0**：`register_channel(..., mixer="自定义")` 后 `preferences.get_volume` 对没见过的混音器返回 0，声道完全无声。用前 `_preferences.set_volume("自定义", 1.0)`。
+- `Dissolve(t)` 返回的是 Partial，没有 `.delay`；要时长自己留着原值。
+- 强制自动演出要禁点击：`config.say_allow_dismiss = 函数`（返回 False 时点击不推进台词）；`renpy.with_statement` 的转场仍会被点掉，改 `renpy.transition()` + `renpy.pause(t, hard=True)`；禁快进用 store 的 `_skipping = False`（随存档，结束时恢复）。
+- `config.context_callback`：进入新上下文（打开存读档 / 设置等菜单）时调用。原版「开菜单前先把定时演出结算掉」可以用它置标志，回到正文第一次轮询时一次落地；不要在回调里直接改画面（那是菜单上下文的场景表，回来就丢了），也不要在 screen 的 timer / `Function` 里起新交互（`renpy.pause`）。
+- `vbar` 缺省上端是最大值；履历滚动条（上端 = 最早）要 `bar_invert True`，配 `ScreenVariableValue(..., step=1, force_step=True)` 得到整数行号。
+- 语音压低 BGM 用声道音量（`renpy.music.set_volume(v, delay, channel="music")`，就是 secondary volume）实现时，剧本自己调 BGM 音量也走同一个值：两者相乘后一起设，不然互相覆盖。
+- `config.quicksave_slots` 缺省 10（公共脚本 init -1500 设的），原版是别的槽数时在 options 里 `define` 覆盖；最新快存总在 `quick-1`，「快读可用」查 `renpy.can_load("quick-1")`。
+- 新加的 `default 变量` 和已有函数同名会让存档 pickle 失败（「not the same object as store.xxx」）：加完界面状态变量一定跑一遍存读档往返冒烟，它能当场抓到。

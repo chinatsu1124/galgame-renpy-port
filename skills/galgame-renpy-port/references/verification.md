@@ -102,3 +102,4 @@
 - WSL 虚拟机有内存上限（例如 12 GB）。在 WSL 里对 `/mnt/d` 上的大文件做 mmap + 大量切片、或把整份剧本 PSB 展开成 Python 对象（单个进程可到数 GB），会把整个发行版挤崩：所有 `wsl` 会话报 `Wsl/Service/E_UNEXPECTED`，**别的代理在 WSL 里的任务一起被杀**。
 - 大封包解析放到 Windows 侧 Python：顺序分块读找帧头、不挂 mmap 视图；每个文件开子进程解析（`Pool(maxtasksperchild=1)`），只取需要的字段（懒解析，不展开大数组；数组长度超出缓冲区就判坏数据放弃）；另起一个看门狗按工作集大小杀进程。
 - lint、冒烟、爬行也可以不经 WSL：PowerShell 里直接跑 Windows 版 SDK（`lib\py3-windows-x86_64\python.exe renpy.py <工程> lint <输出文件>`）和冒烟脚本，结果文件放 `D:` 再取回。
+- 审查员（codex 等）在 WSL 里 `setsid -f` 后台跑时，WSL 被挤崩会把它一起带走：输出文件是空的但脚本记下的退出码是 0。看输出文件大小判断是否真的完成，重跑时挂在一个前台会话里。
