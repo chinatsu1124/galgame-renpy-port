@@ -24,12 +24,17 @@ APK 不支持 ZIP64，单个 APK 上限 4 GB（`apksigner` 直接拒签）。素
      要包成 `if adl_ready: use <原版标题>` 时注意：标题里用了 `SetScreenVariable` / `ScreenVariableValue` / `ToggleScreenVariable` 的不能这样包——`use` 进来的画面有自己的作用域，这些动作改的是外层的变量，按钮会失灵；
    - 检查 init 期是否读 images / audio / movie，读的话那些文件要留在 APK（`keep`），或改成读不到先跳过（下完 `utter_restart` 会重跑 init）。
      真实例子：共用设置页在 `init` 里 `renpy.image_size("…/knob_off.png")` 算拉杆偏移，去掉素材后启动就是 FileNotFoundError，改成 `if renpy.loadable(...)` 包住；
+     另一个例子：`config.window_icon` 指向 `game/` 根目录下的图（不在 `gui/`），被打进素材包后启动即报错 → 放进 `keep`；
+   - 下载页样式继承 `default`：没调用 `gui.init()`、也没设默认字体的工程，`default` 字体没有中日文字形，下载页全是 □ → 在本作 rpy 里补 `style adl_text: font <本作字体>`；画面比 1920 宽小很多的（如 800×600）同时按比例缩小字号；
    - 类上的猴子补丁要经得起 `renpy.utter_restart()`（原方法存在类属性上，每次 init 重新绑定）。
 4. `android.json` 的 `permissions` 加 `INTERNET`、`ACCESS_NETWORK_STATE`。
    - 工程里有、但发行包本来就不带的素材（`options.rpy` 的 `build.classify(..., None)`，例如只留 WebM 时排除的 `.ogv`）要写进 `android_packs.json` 的 `exclude`：`android_packs.py` 不读 classify，不写就会被打进素材包。`gui/**` 建议放 `keep`。
 5. 打包：硬链出一份安卓专用 staging → `android_packs.py --game <staging>/game --config android_packs.json --out <dir> --remove` → 用这份 staging 打小 APK。先把素材包上传到镜像、验收能下，再发 APK。
 
 ## 坑
+
+- 桌面验证时同一个工程副本里不要一边 `--remove` 打包、一边启动 Ren'Py：启动会编译出新的 `.rpyc`，「包内文件数 = 源目录移出的文件数」就对不上了。按顺序跑：打包 → 模拟下载页 → 放入素材包跑剧情。
+- 验证用的工程副本要改 `config.save_directory`（例如加后缀），否则冒烟改的设置 / 存档会写进真实工程的存档目录；启动时设 `SDL_AUDIODRIVER=dummy`，别让测试在机器上出声。
 
 - 下载器实例（含线程锁）不能放进 store：安卓切到后台会自动存档，锁不能 pickle。放在模块全局里，界面只轮询状态。
 - 安卓返回键默认绑 `rollback`，下载页要屏蔽（`key "rollback" action NullAction()`），否则会跳出下载页。
