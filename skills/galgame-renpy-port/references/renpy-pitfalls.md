@@ -102,7 +102,7 @@
 
 - **Windows 上 lint 没输出**：`renpy.exe <工程> lint` 什么都不打印（空 ≠ 干净）。用 SDK 自带 python：`lib\py3-windows-x86_64\python.exe renpy.py <工程> lint`。
 - **WSL 调 Windows 程序时环境变量没传过去**：要在 `WSLENV` 里声明变量名。
-- **从 SSH 启动的 Windows 进程**会在那次 SSH 调用结束时被收掉；长任务保持连接或用计划任务。
+- **从 SSH 启动的 Windows 进程**会在那次 SSH 调用结束时被收掉（连接中途掉线也一样：任务做了一半就没了，没有报错）；长任务保持连接、用计划任务，或用 `Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{CommandLine="cmd /c x.bat"}` 起（不在 SSH 会话的作业对象里），批处理把输出写日志、末尾写完成标记，按标记等待。
 - **等待后台进程别用 `pgrep -f`**：它会匹配到发起等待的那条命令本身，永远等不完。用 PID、日志标记或 flock。
 
 ## 第三部补充
