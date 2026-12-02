@@ -13,6 +13,8 @@ android_packs.json：
   {
     "max_pack_mb": 480,
     "keep": ["images/dl/**"],                       # 留在 APK 里的（下载页自己要用的），glob，相对 game/
+    "exclude": ["movies/**.ogv"],                   # 可选：发行包本来就不带的（options.rpy 里 build.classify(..., None)），
+                                                    #   不进素材包、原地不动（随后打 APK 时被 classify 丢掉）
     "groups": [                                     # 按顺序，第一条匹配的组生效；都不匹配的文件留在 APK
       {"name": "movie-cn", "match": ["movie/cn_*"], "optional": true, "lang": "cn"},
       {"name": "images",   "match": ["images/**"]}
@@ -129,14 +131,18 @@ def main():
     hard = int(cfg.get("max_pack_mb", 480)) << 20
     limit = hard - (4 << 20)                    # 留给包头和压缩索引
     keep = cfg.get("keep", [])
+    exclude = cfg.get("exclude", [])
     groups = cfg["groups"]
 
     files = scan(a.game)
     buckets = {g["name"]: [] for g in groups}
-    kept = 0
+    kept = excluded = 0
     for rel, size in files:
         if rel == "android_packs.json" or glob_match(rel, keep):
             kept += size
+            continue
+        if glob_match(rel, exclude):
+            excluded += size
             continue
         for g in groups:
             if glob_match(rel, g["match"]):
@@ -169,7 +175,8 @@ def main():
 
     check_names(files, plan)
     total = sum(s for b in buckets.values() for _, s in b)
-    print(f"APK 内保留 {kept / 2**20:.0f} MB；入包 {total / 2**20:.0f} MB，{len(plan)} 个包")
+    print(f"APK 内保留 {kept / 2**20:.0f} MB；入包 {total / 2**20:.0f} MB，{len(plan)} 个包"
+          + (f"；发行包不带、跳过 {excluded / 2**20:.0f} MB" if exclude else ""))
     for g, tag, n, names in plan:
         sz = sum(os.path.getsize(os.path.join(a.game, x)) for x in names)
         print(f"  {tag}-{n}: {len(names)} 个文件 {sz / 2**20:.0f} MB{'（可选）' if g.get('optional') else ''}")
