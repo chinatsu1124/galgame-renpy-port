@@ -4,6 +4,8 @@
 ##   label splashscreen 第一句：    if not adl_ready: jump adl_download
 ##   label main_menu 第一句：       同上（防御）
 ##   screen main_menu：             未就绪时不构造原版标题（SDK 在 splash 前会预测标题界面）
+##                                  模板在未就绪时自动关掉 main_menu 的预测（见文件末尾 init 999），原版标题可以不改
+##                                  （标题里用 SetScreenVariable 的，包一层 use 会失灵：use 的画面有自己的作用域）
 ## 文案只给简中 + 英文（下载发生在进入游戏之前，用系统语言判断），按需改。
 
 init -999 python:
@@ -107,6 +109,17 @@ init -999 python:
             renpy.screenshot(_adl_os.path.join(d, "adl_%02d.png" % _adl_shot[0]))
 
     config.periodic_callbacks.append(_adl_shots)
+
+## 未就绪时关掉标题画面的预测：SDK 在 _start 里 start_predict_screen("main_menu")，会执行标题画面的代码并预读它的图片。
+## 预测出错 SDK 会吞掉，但未就绪时本来就不该碰原版界面 / 素材。这样各作的 screen main_menu 不用改成
+## 「if adl_ready: use 原标题」——标题里用 SetScreenVariable / ScreenVariableValue 的，包进 use 之后改的是外层画面的变量，按钮会失灵。
+## 防御：SDK 的 _main_menu_screen（先 call before_main_menu、再进 label main_menu / 标题画面）也改道到下载页，
+## 没写 before_main_menu / label main_menu 的作品不用为此新增标签（跳过片头时兜底）。
+init 999 python:
+    if not adl_ready:
+        for _adl_scr in renpy.display.screen.screens_by_name.get("main_menu", {}).values():
+            _adl_scr.predict = False
+        config.label_overrides["_main_menu_screen"] = "adl_download"
 
 default adl_langs = []
 
