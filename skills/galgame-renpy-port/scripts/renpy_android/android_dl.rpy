@@ -167,7 +167,7 @@ screen adl_screen():
 
     vbox:
         xalign 0.5 yalign 0.45
-        xsize 1500
+        xsize min(1500, config.screen_width - 96)      # 720p 的作品也不出屏
         spacing 26
         text "首次运行需要下载游戏素材" style "adl_text" size 52 xalign 0.5
         text "First launch: the game's images, voices and movies need to be downloaded." style "adl_small" xalign 0.5
