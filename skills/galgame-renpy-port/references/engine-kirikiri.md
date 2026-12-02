@@ -152,3 +152,4 @@
 - **按钮文字样式**在 `ctxfontprefs.toml` 的 `uitext_*`（`evals` 里 `DrawGenericPreferenceText(键, "uitext_btn.xxx")` 的第二个参数）：普通按钮 / 单选 22px 居中不变色，复选框 18px 左对齐、悬停变色，有 `areas.text` 的部件画在文字区里。统一画成一种样式会压住复选框。
 - **预渲染位图字库 `.tft`**（`TVP pre-rendered font`）：头 22 字节魔数 + 版本 + 字符宽(2) + `u32 字数, 字表偏移, 索引偏移`；字表是升序 UTF-16 码，索引每项 20 字节 `{u32 数据偏移, u16 宽, u16 高, i16 originX, i16 originY(基线以上), i16 incX, i16 incY, i16 inc, u16}`；位图 65 级灰度（0..64），≥0x41 表示重复上一个值 (v−0x40) 次。日文正文字库通常只含剧本用到的字（几千字），多个字号各一份，矢量化取最大的那份。
 - **各语言字体看 `deffontmap.tjs`**：`MessageDefault` / `SystemDefault` 按 `lang_jp / lang_cn / lang_tw` 分别映射（同一作品里中文正文是思源黑体 B、繁中界面是 R、日文是位图字库）。汉化补丁可能改了这张表，以实际发行的汉化版为准，两份都记下来给用户选。
+- **`FE FE <mode> FF FE` 开头的文本**是 KiriKiri TextStream 自带的混淆，不是加密：mode 1 = 每个 UTF-16 码元奇偶位互换 `((c & 0xAAAA) >> 1) | ((c & 0x5555) << 1)`，mode 0 = `c ^ (((c & 0xFE) << 8) ^ 1)`（只对 ≥ 0x20 的码元），mode 2 = zlib。KR 单包里的 BGV 字幕表（语音名 → 台词，三语各一份）就是这样存的。

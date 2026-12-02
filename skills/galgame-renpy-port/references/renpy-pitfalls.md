@@ -165,3 +165,9 @@
 - 语音压低 BGM 用声道音量（`renpy.music.set_volume(v, delay, channel="music")`，就是 secondary volume）实现时，剧本自己调 BGM 音量也走同一个值：两者相乘后一起设，不然互相覆盖。
 - `config.quicksave_slots` 缺省 10（公共脚本 init -1500 设的），原版是别的槽数时在 options 里 `define` 覆盖；最新快存总在 `quick-1`，「快读可用」查 `renpy.can_load("quick-1")`。
 - 新加的 `default 变量` 和已有函数同名会让存档 pickle 失败（「not the same object as store.xxx」）：加完界面状态变量一定跑一遍存读档往返冒烟，它能当场抓到。
+
+## 影片上叠字幕
+
+- `renpy.movie_cutscene` 是全屏影片模式，界面层（字幕、按钮）都会被盖住、不能叠加。要在影片上叠歌词等，用界面里的 `Movie` 显示物：在 `default` 里建一次（界面重算时新建会被当成换片、一直起播不了），并用**专用声道**（`register_channel("xx_movie", "music", loop=False, movie=True)`）——用默认的 `movie` 声道时 Movie 显示物不起播。播放位置用 `renpy.music.get_pos(声道)` 驱动 `DynamicDisplayable`，`get_playing` 变成 None 即播完。
+- ASS 字幕直接转 JSON 在 Ren'Py 里画：`\kf` 卡拉 OK = 唱过的字主色、没唱的副色（逐字按时间比例切），`\fad(入,出)` 淡入淡出，对齐号 1–9 对应锚点，描边 / 阴影用 `outlines`。好处是随语言切换、网页版不用多一份影片；字幕指定的商业字体换成已随包的字体。
+- **先看影片本身有没有烧字幕**：第三方移植包常把汉化组的字幕直接烧进影片（同一份字幕会出两份）。截一帧原片对比；同作品别的发行形态（旧版移植包、原版）里可能有无字幕原片，换成原片再叠。找不到原片的就保持烧录、不叠加，并写进文档。
