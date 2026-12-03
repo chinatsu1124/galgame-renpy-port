@@ -31,6 +31,7 @@
 - 同一段文本在不同窗口模式下排版不同（例如小说模式才需要段首空行）时，生成器写成自定义自闭合标签（`config.self_closing_custom_text_tags`），标签函数按当前模式返回文字；不要在 say 屏幕里改 `what`（会破坏逐字显示）。
 - **日文 / 中文断行**：样式属性 `language` 的取值只有 `unicode`（默认）、`japanese-strict` / `japanese-normal` / `japanese-loose`、`korean-with-spaces`、`western`、`anywhere` 等，**没有 `chinese`**。日文模式要按语言切到 `japanese-*`（行首行尾禁则），只在一种语言的样式里写死会让另一种语言断行不对。
 - **描边和阴影先问清偏好再定**：同一个项目里各作重新定一次描边 / 阴影，就会各返工一次。把「描边几像素、要不要阴影、阴影多重」定成一组共用常量（例如描边 0.5–1px、阴影轻或没有、不比原版重），新作直接沿用；确实要按原版复刻重描边时先出对比截图给人选。
+- **台词里的 `%`、`[`、`]`、`{`**（8.5.2 实测，默认 `config.old_substitutions=True`）：say / menu 里写 `%%` 显示 `%`；`renpy.say(None, "100% D")` 这类裸 `%` 直接抛 `ValueError: unsupported format character`。`[[` 显示 `[`、`{{` 显示 `{`；单独的 `]` 原样显示——写成 `]]` 会显示两个。生成器用同一个转义函数处理所有台词和选项，改之前先统计原文里这几个字符各出现多少，改后 diff 只允许这些句子变化。
 
 ## 图片字库（位图字体）
 
@@ -96,6 +97,7 @@
 - **`default` 与 `define`**：会变的状态一律 `default`（进存档、可回滚）；`define` 的是常量，不进存档，也不要改它的字段 / 元素。`init python` 里直接赋的全局变量会漏进下一局新游戏。
 - **读档后做数据迁移要挡住回滚**：`label after_load` / `config.after_load_callbacks` 里改了存档数据，结尾调 `renpy.block_rollback()`，否则玩家一回滚迁移就被撤销。
 - **把已发布版本的 `.rpyc` 归档进 `old-game/`**：Ren'Py 靠上一版 `.rpyc` 沿用语句名，旧存档才读得回。launcher 的「Update old-game」（命令行 `renpy.sh launcher update_old_game <工程>`）会重新编译并把 `game/` 下全部 `.rpyc` 复制到和 `game/` 同级的 `old-game/`（打包时自动排除）；官方文档要求持续集成保留这些文件。只靠打包机暂存目录里碰巧留着的 `.rpyc`，换机器 / 清目录就全丢，而且发布当时不会有任何报错。每发一个版本归档一次；换构建环境前先确认归档能还原出同一套语句名。
+- **改用新的打包机器 / 暂存目录后旧存档全部读不回**：实测从本机打包换成 CI 打包的第一次，匿名语句名保留率是 0%（新暂存目录里没有上一版 `.rpyc`）。换打包流程前先把上一版的 `.rpyc` 复制进新暂存目录；每次发布后把暂存目录里的 `.rpyc` 备份一份，它是唯一能让旧存档读回的东西。
 
 ## 启动流程与标题
 
@@ -130,6 +132,8 @@
 - **每 20ms 轮询的 timer 让界面卡顿**：`Function(..., _update_screens=False)`，真有变化时再 `renpy.restart_interaction()`。
 - `config.context_callback`：进入新上下文（打开存读档 / 设置等菜单）时调用。原版「开菜单前先把定时演出结算掉」可以用它置标志，回到正文第一次轮询时一次落地；不要在回调里直接改画面（那是菜单上下文的场景表，回来就丢了），也不要在 screen 的 timer / `Function` 里起新交互（`renpy.pause`）。
 - `vbar` 缺省上端是最大值；履历滚动条（上端 = 最早）要 `bar_invert True`，配 `ScreenVariableValue(..., step=1, force_step=True)` 得到整数行号。
+- **触屏 / 安卓上自制快捷栏点不到**：SDK 模板 `screens.rpy` 里有一份 `variant "touch"` 的 `screen quick_menu`（英文 Back / Skip / Auto / Menu），只在触屏变体生效，桌面上看不到，会盖在自制按钮条上。用自制快捷栏时把模板的这一块删掉，并在触屏变体下截一张图确认。
+- **手机上游戏中回不了标题**：「返回标题 / 结束」只挂在 Esc / 右键打开的系统菜单上时，安卓上没有入口——返回键发的是 `K_AC_BACK`，默认绑的是回滚。原版没有对应按钮时，加一个只在触屏变体显示、不抢眼的「菜单」按钮打开同一个系统菜单。点击即换下一张的全屏查看器（CG 差分）同理，要有触屏下的返回控件，不能要求点完全部差分。
 
 ### 履历、选项、滚动
 
@@ -159,7 +163,7 @@
 - **自定义着色器取不到 sampler2D 统一量**（ShaderError / KeyError）：查表类滤镜改成多项式系数，用 vec4 统一量传入。
 - **`AlphaMask` 只用遮罩的 alpha**：灰度遮罩图（不透明 RGB）先把红通道写进 alpha：`im.MatrixColor(Image(mask), im.matrix(0,0,0,0,1, 0,0,0,0,1, 0,0,0,0,1, 1,0,0,0,0))`（ImageDissolve 内部也是这么做的）。
 - `Displayable.visit()` 要返回 displayable 列表，返回路径字符串会出错。
-- **每张新图都卡一下 / 网页版每张图都先糊后清**：Ren'Py 只预测原生 `show` / `scene` 语句和界面（往后看 `config.predict_statements` = 32 条）。画面由 `$ 运行时函数(...)` 驱动时预测器什么都看不到，每张图都是显示那一刻才加载；网页版图片按需下载，没下完先显示 `_placeholders/` 里的低分辨率占位图（马赛克），下完再换。做法：在 `config.predict_callbacks`（每次交互都跑；网页端空闲帧几乎不进 expensive 那条路）里从当前语句往后走几句台词，把后面 `$` 语句的字面量参数解析成图片文件，交给 `renpy.display.predict.displayable()`；或者把运行时调用做成带 `predict` 的自定义语句。只做预测，不执行剧本代码。resolver 要调用运行时自己的「名字 → 文件」函数、返回和运行时同一种 displayable（缓存键才对得上），且不能带 `renpy.image_size` 这类同步解码。用 `config.debug_image_cache` 跑同一段剧情比较 `Total Miss` 条数来验证（六部作品实测剧情图 miss 从几十到两百多降到 0–1）；回想是嵌套上下文，`predict_callbacks` 不会被调用，要另外处理。
+- **每张新图都卡一下 / 网页版每张图都先糊后清**：Ren'Py 只预测原生 `show` / `scene` 语句和界面（往后看 `config.predict_statements` = 32 条）。画面由 `$ 运行时函数(...)` 驱动时预测器什么都看不到，每张图都是显示那一刻才加载；网页版图片按需下载，没下完先显示 `_placeholders/` 里的低分辨率占位图（马赛克），下完再换。做法：在 `config.predict_callbacks`（每次交互都跑；网页端空闲帧几乎不进 expensive 那条路）里从当前语句往后走几句台词，把后面 `$` 语句的字面量参数解析成图片文件，交给 `renpy.display.predict.displayable()`；或者把运行时调用做成带 `predict` 的自定义语句。只做预测，不执行剧本代码。resolver 要调用运行时自己的「名字 → 文件」函数、返回和运行时同一种 displayable（缓存键才对得上），且不能带 `renpy.image_size` 这类同步解码。用 `config.debug_image_cache` 跑同一段剧情比较 `Total Miss` 条数来验证（六部作品实测剧情图 miss 从几十到两百多降到 0–1）；回想在嵌套上下文里运行，预测可能基本不生效（未实测，接入后要在回想里单独量一次）。
 - **网页版提前下好的图偶尔又变回占位图**：下载完成后 SDK 只把缓存里的占位图作废，要等下一次预测 / 显示才解码真图；真文件约 70 秒后从内存文件系统删除，但删除循环写在 `process_downloaded_resources` 的 `if not queue: return` 之后，只在还有别的下载没完成时才跑。所以平时慢慢读不会丢图；「一句停很久 + 期间有下载一直没完成（大 BGM、卡住的请求）」时才会。包一层 `renpy.exports.flush_cache_file`：作废之后立刻对那几个缓存项 `renpy.display.im.cache.get(图, predict=True, texture=True)`（实测这种情形 1/64 → 0/64，不增加卡顿）。
 
 ## 发行包
