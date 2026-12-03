@@ -19,6 +19,8 @@ description: 把 Galgame / 视觉小说从原引擎（QLiE、KiriKiri Z / KAG / 
 5. **默认不运行原版 exe**：能静态解包就静态解包。确实需要运行（运行时解密、对照截图）时，先确认许可，并且只在后台跑。
 6. **会改用户偏好的冒烟要还原**：先深拷贝 `_preferences`，结束时写回；存档用临时档位，测完删掉。
 7. **验收标准是肉眼看不出差别**：和原版并排看一致即可，不追求逐像素一致，也不为肉眼看不出的差异花时间。
+8. **交付前自己先验收**：给人看之前按 [references/acceptance.md](references/acceptance.md) 把成品从头点一遍（真实启动到标题、每个按钮、每个界面能退出、存读档往返、鉴赏点到底），修完问题后重走。让别的模型审代码不能代替把成品跑起来。没验证的项如实写「没验证」。
+9. **能用原生语句就用原生语句**：立绘、背景、CG 的显示生成 `show` / `scene` / `with`（多层立绘用 `layeredimage`），只把原生表达不了的部分（按语音时间点换表情、原引擎特有的滤镜）交给运行时函数。整部剧本都是 `$ 运行时函数({...})` 等于在 Ren'Py 里解释原引擎的指令流：图像预测、lint、读档重建全都要自己补（见 [references/generator-runtime.md](references/generator-runtime.md)「原生语句还是运行时调用」）。
 
 ## 流程总览
 
@@ -30,7 +32,7 @@ description: 把 Galgame / 视觉小说从原引擎（QLiE、KiriKiri Z / KAG / 
 | 3. 素材转换 | WebP / OGG / WebM、ASCII 文件名、元数据 json | [references/assets.md](references/assets.md) |
 | 4. 生成器 + 运行时 | `gen_renpy.py` → `game/scenario/*.rpy` + 各语言 tl；运行时 `.rpy` 执行演出语义 | [references/generator-runtime.md](references/generator-runtime.md) |
 | 5. 原版界面 | 对话框、标题、存读档、设置、鉴赏，用原版素材和坐标 | [references/ui.md](references/ui.md) |
-| 6. 验证 | lint → 冒烟 → 全剧本爬行 → 存读档往返 → 对照原版截图 | [references/verification.md](references/verification.md) |
+| 6. 验证 | lint → 冒烟 → 全剧本爬行 → 存读档往返 → 对照原版截图 → **交付前验收表** | [references/verification.md](references/verification.md)、[references/acceptance.md](references/acceptance.md) |
 | 7. 打包发布 | 各平台包、网页版、图标、签名 | [references/packaging-web.md](references/packaging-web.md) |
 
 Ren'Py 本身的坑集中在 [references/renpy-pitfalls.md](references/renpy-pitfalls.md)，任何阶段遇到「Ren'Py 表现和预期不一样」先查它。
@@ -42,6 +44,8 @@ Ren'Py 本身的坑集中在 [references/renpy-pitfalls.md](references/renpy-pit
 - **语言**：要哪些语言、默认哪一种；字幕图、名牌图这类图片文字也要按语言准备。
 - **字体**：默认**还原原版字体**（对白、人名、按钮），不要直接换成思源黑体。按 [references/assets.md](references/assets.md)「字体还原」的顺序找：原版附带的字体文件 → 位图字库矢量化 → 识别出原字体（商业字体要用户确认授权）。都不行才用开源字体兜底，并按实际用到的字裁子集。不要分发系统自带的商业字体。
 - **运行原版**：能不能运行原版 exe 来截图对照（决定阶段 6 能否逐帧对位）。
+- **偏好与默认值**：描边宽度、阴影轻重、字号、设置页是照搬还是重排这类审美决定，第一次定下来就写进项目的常驻说明（`CLAUDE.md` / `AGENTS.md`），后面的作品直接沿用；拿不准的先出两三张对比截图让人选，不要自己定一个再反复改。同一条偏好让人说第二遍就是流程问题。
+- **原版功能清单**：从系统脚本和设置页列出原版的功能点（见 acceptance.md 的 E 节），作为交付时逐项核对的依据。
 
 ## 阶段 1：识别引擎与解包
 
@@ -73,7 +77,7 @@ Ren'Py 本身的坑集中在 [references/renpy-pitfalls.md](references/renpy-pit
 ## 阶段 3–5 要点
 
 - **生成器和运行时分工**：生成器只做翻译（命令 → 运行时调用 + `say`），每句台词带固定 id（`id line_123` 之类），各语言用 `translate` 块按同一 id 对上；演出语义放在运行时 `.rpy`，生成器不写死具体某一章的特例。
-- **状态驱动**：引擎是「对象 + 属性」模型的（QLiE、KAGEX），运行时维护对象表，每次更新计算目标画面再 `show` / `with`；不要把每条命令硬翻成一行 ATL。
+- **状态驱动不等于全走运行时**：引擎是「对象 + 属性」模型的（QLiE、KAGEX），由**生成器**跟踪对象表、算出每句的目标画面，输出原生 `show … at … ` / `with`；不要把每条命令硬翻成一行 ATL，也不要把整份状态更新原样丢给运行时函数去解释（红线 9）。
 - **原版界面**：所有界面直接用原版的图片和坐标（从布局文件 / 反编译读，不要量截图）。`button:` 一律写 `padding (0, 0)`。
 - **素材按需**：`game/` 下只放剧本实际引用的素材；文件名转 ASCII（原名保留在映射 json 里）。
 
@@ -94,6 +98,6 @@ Ren'Py 本身的坑集中在 [references/renpy-pitfalls.md](references/renpy-pit
 ## 文件索引
 
 - 引擎参考：[engine-qlie.md](references/engine-qlie.md)、[engine-kirikiri.md](references/engine-kirikiri.md)、[engine-entis.md](references/engine-entis.md)、[engine-artemis.md](references/engine-artemis.md)、[engine-bgi.md](references/engine-bgi.md)（含民间汉化提取）、[engine-leaf.md](references/engine-leaf.md)、[new-engine.md](references/new-engine.md)（未知引擎怎么下手）
-- 通用参考：[assets.md](references/assets.md)、[generator-runtime.md](references/generator-runtime.md)、[ui.md](references/ui.md)、[verification.md](references/verification.md)、[packaging-web.md](references/packaging-web.md)、[renpy-pitfalls.md](references/renpy-pitfalls.md)
+- 通用参考：[assets.md](references/assets.md)、[generator-runtime.md](references/generator-runtime.md)、[ui.md](references/ui.md)、[verification.md](references/verification.md)、[acceptance.md](references/acceptance.md)（交付前验收表）、[packaging-web.md](references/packaging-web.md)、[renpy-pitfalls.md](references/renpy-pitfalls.md)
 - 模板：[templates/引擎语义.md](templates/引擎语义.md)、[templates/移植进度总览.md](templates/移植进度总览.md)、[templates/progressive_download.txt](templates/progressive_download.txt)
 - 脚本：[scripts/README.md](scripts/README.md)
