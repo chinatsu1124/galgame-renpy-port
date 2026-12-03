@@ -63,7 +63,7 @@
 
 ### `progressive_download.txt`（放在工程根目录）
 
-- 没有这个文件时 SDK 生成默认规则：`+ image game/**`、`+ music game/audio/**`、`+ voice game/voice/**`，**第一条匹配生效**。
+- 没有这个文件时 SDK 生成默认规则：`- image game/gui/**`、`+ image game/**`、`+ music game/audio/**`、`+ voice game/voice/**`，**第一条匹配生效**。
   - 语音放在 `game/audio/voice/` → 被当成 music，永不释放，边玩边攒（几百 MB 语音就是几百 MB 内存）。
   - 音频放在 `game/audio` 和 `game/voice` 之外 → 全部打进 game.zip（曾出现 256MB / 733MB 的 game.zip，iOS 和部分国产浏览器下载失败）。
 - 模板见 [../templates/progressive_download.txt](../templates/progressive_download.txt)：voice 规则写在 music 前面；标题画面首屏要用的图和 BGM 可以留在 game.zip（`-`）避免闪占位图。
@@ -77,6 +77,7 @@
 - iOS 主屏幕模式多次转屏后画面比例不对：Emscripten / SDL 只在 `resize` 事件里读一次 `innerWidth/innerHeight`，iOS 转屏时这个事件可能早于布局更新、之后不再补发 → 画布像素停在旧方向，被 CSS 拉伸。同一个脚本会在比例对不上时补发 `resize`，转屏期间盖一层黑幕。不要用 `visibility:hidden` 藏画布：iOS 不合成隐藏的 WebGL 画布，Ren'Py 静止画面又不重画，揭开后会一直黑。
 - 网页外壳（右上角菜单、加载进度、存档导入导出、报错）默认只有英文：同一个脚本按浏览器语言替换成简中 / 繁中 / 日文。注意「Unpacking...」「Loading script...」是游戏 Python 打印出来的，也走同一个提示框。
 - 网页版图片按需下载时，未下完的图先显示低分辨率占位图（`_placeholders/`，按原尺寸拉伸，看起来是马赛克），下完自动换成原图；首屏要用的图放进 game.zip 可避免。
+- **每张图都先糊后清**不是网速问题，是没有图像预测：只有原生 `show` / `scene` 语句会被提前预测（= 提前下载）。画面由 `$ 运行时函数()` 驱动的工程要自己补预测；另外下载完的文件 10 秒后会被删，读得慢时提前下载的图又会变回占位图。两条的做法都在 renpy-pitfalls「渲染与图像预测」。
 - iOS Safari 直接打开的页面，缓存**和存档**在连续 7 天不打开后可能被清；加到主屏幕不受影响——在网页版里提示玩家。
 - 网页视频不能用 `nearest False`（全黑），见 renpy-pitfalls。
 - Safari 网页版可能没有声音，建议玩家用 Chrome / Edge / Firefox。
