@@ -77,6 +77,9 @@
 - 改偏好、persistent 前先深拷贝，结束时还原；存档用临时档位。
 - 不在用户的桌面上弹窗口、不动鼠标。
 - 长任务放后台，用日志标记或 PID 等待（不要 `pgrep -f`）。
+- 自动通跑回想：`renpy.call_replay` 结束时把 `config.skipping` 置为 `None`，下一条回想第一句台词会一直停着（没有事件就不会排跳过计时器）。每条回想前重设 `config.skipping`，并在 periodic 回调里打开跳过时 `renpy.restart_interaction()`；每条结果逐条写文件，超时时能看出停在哪一句。
+- 冒烟和爬行器用的测试开关放进 `persistent`：`store` 里的变量回到标题时会被还原。
+- 通用的界面爬行器只能发现「有 action 的控件」：没有 action 的按钮 Ren'Py 不让它获得焦点，「有音效没反应」这类缺陷抓不到；注入的点击也不会更新 `renpy.get_mouse_pos()`。爬行器报 PASS 不等于界面没问题，原版功能清单仍要逐项对。
 
 ## 后台任务守则
 - 别对同一个工程同时跑多份 lint / 冒烟：会同时写 `.rpyc`。后台 SSH 断开不一定会杀掉远端进程；用 `setsid -f` 跑，脚本末尾写退出标记，按标记等待。

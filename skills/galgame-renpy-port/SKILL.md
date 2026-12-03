@@ -5,7 +5,7 @@ description: 把 Galgame / 视觉小说从原引擎（QLiE、KiriKiri Z / KAG / 
 
 # Galgame → Ren'Py 移植
 
-经验来源：三种引擎、九部作品的完整移植——QLiE（同一系列 6 部，1280×720 / 1080p）、Entis GLS / Cotopha（800×600）、KiriKiri Z 两部（KAGEX 1280×720；KAGEnvironment Steam 版 1920×1080，均为四语言 PSB 剧本）。
+经验来源：五种引擎、十二部作品的完整移植——QLiE（同一系列 6 部，1280×720 / 1080p）、Entis GLS / Cotopha（800×600）、KiriKiri Z 三部（KAGEX 1280×720；KAGEnvironment Steam 版 1920×1080，四语言 PSB 剧本）、Leaf LFScript（1280×720）、Artemis（1920×1080）。
 目标始终是**转译成原生 Ren'Py**（label / say / ATL / Screen Language），不在 Ren'Py 里写原引擎的解释器，也不把原引擎编译到 Web。
 
 > 只用于你拥有、并已获得移植 / 发布许可的作品。不要分发游戏素材、解包密钥或原版可执行文件。
