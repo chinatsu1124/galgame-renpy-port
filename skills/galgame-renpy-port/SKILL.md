@@ -85,9 +85,11 @@ Ren'Py 本身的坑集中在 [references/renpy-pitfalls.md](references/renpy-pit
 
 按成本从低到高：Ren'Py lint（Windows 上用 SDK 自带 python 跑 `renpy.py <工程> lint`，`renpy.exe lint` 不输出任何内容）→ 离屏 GL 冒烟（`scripts/common/gl_run.py`）→ 全剧本爬行（快进跑遍每个 label，只看异常）→ 存读档往返 → 指定句子截图和原版并排对照。详见 [references/verification.md](references/verification.md)。
 
+交付前的「从头点一遍」先用 `scripts/renpy_accept/` 自动化：验收爬行器（桌面 + 触屏，真实输入）和闸门（lint → 静态检查 → 爬行 → 断言冒烟，通过时记内容哈希，发布脚本据此拒绝改过没重验的成品）。爬行器 PASS 不等于验收表走完，原版功能清单仍要逐项对。
+
 ## 阶段 7：打包发布
 
-网页版最容易出问题：按需下载规则（语音放在 `game/audio/` 下会被当成音乐、永不释放内存，要先 `- music <语音目录>/**` 排除；只把 voice 规则写在前面不起作用）、`game.zip` 体积、网页视频不能用 `nearest False`。详见 [references/packaging-web.md](references/packaging-web.md)。
+网页版最容易出问题：按需下载规则（语音放在 `game/audio/` 下会被当成音乐、永不释放内存，要先 `- music <语音目录>/**` 排除；只把 voice 规则写在前面不起作用）、`game.zip` 体积、网页视频不能用 `nearest False`。详见 [references/packaging-web.md](references/packaging-web.md)。剧本是 `$ 运行时函数(...)` 的工程，网页版要先接上 `scripts/renpy_predict/`（图像预测），否则每张图都先显示马赛克占位图。
 **发布前跑图标检查**（`scripts/common/check_icons.py`）：工程根目录缺 `icon.ico` / `icon.icns` / `web-icon.png` / `android-icon_*` / `*-presplash` 时，对应平台会静默用 Ren'Py 默认图，安卓打完还要查 APK。
 安卓签名：同一作品发布后**永远不要换签名密钥**，否则用户无法覆盖安装；新作品第一次发布时生成密钥并立刻做离线备份。APK 上限 4 GB（不支持 ZIP64），更大的作品用「小 APK + 游戏内下载素材包」（`scripts/renpy_android/`），不要为安卓降画质。
 
