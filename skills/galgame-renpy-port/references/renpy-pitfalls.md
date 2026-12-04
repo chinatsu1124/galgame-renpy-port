@@ -218,3 +218,4 @@
 - **菜单里的 `Jump` 留在菜单上下文**：从游戏菜单（ShowMenu 打开）里跳到剧情 label，要用 `renpy.jump_out_of_context(label)`；直接 `Jump` 会让剧情在菜单的上下文里继续跑。
 - **别用 shell stdin 传中文源码**：PowerShell / 管道会把中文写成 `?`；用编辑器的 UTF-8 写文件，或先写 UTF-8 临时文件再让 Python 读取拼接。
 - **在 `config.label_callbacks` 里抛异常停不住剧情**：爬行器想「走到下一个场景 label 就停」，在回调里 `raise` 自定义异常，外层 `renpy.call_in_new_context` 的 `try/except` 收不到——异常先被 Ren'Py 的脚本执行器当成错误，弹出错误界面后卡住（离屏跑就一直挂到超时）。改抛控制流异常 `renpy.game.JumpException("停止label")`，那个 label 里 `$ renpy.set_return_stack([])` 再 `return`，新上下文就干净地结束。
+- **「从当前位置移动」的 ATL `function` 读到的起点是 0**：同一 tag 换新变换时，`Transform.take_state` 会把 `xpos`/`ypos` 置成 `None`，旧变换算好的位置放在 `trans.state.inherited_xpos/ypos`（可能是 `position` 对象：`absolute + relative × 可用宽高`）。函数里写 `trans.xpos or 0` 就会让每次移动都先跳到左上角再走。起点要读继承值并换算成像素；直接 `print` 一下第一次调用时取到的起点，最快能发现。
