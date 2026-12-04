@@ -180,3 +180,7 @@
 - **冒烟启动器超时 / 崩溃也返回 0**：包一层启动器时，超时、进程异常退出、新生成了 `traceback.txt`、日志里有失败标记，都要返回非 0；否则「跑过了」和「跑挂了」在流水线里没有区别。
 - **测了 0 条也报通过**：回归脚本用正则从剧本里捞要测的条目时，换一部作品命名格式不同就匹配 0 条，然后打印「0/0 正常」。捞到的条数要断言大于 0。
 - **`init` 优先级超出 −999…999，lint 报 error**：`init 1900 python:` 能运行，但 `renpy.py <工程> lint --error-code` 报「The init priority (1900) is not in the -999 to 999 range」并返回 1。想「最后执行」就用 `init 999`，别的文件里要在它之后的设置挪到 999 之前。
+- **尺寸写成浮点数变成「倍数」**：`xysize (450.0, 48.0)`、`Transform(xysize=(w, h))` 里的 float 表示可用空间的比例，不是像素。生成器把 `w * 1.5` 原样写出去，嵌套几层后尺寸变成无穷大，放置时报 `cannot convert float NaN to integer`。像素尺寸一律写 `int`（`pos`/`anchor` 同理）。
+- **对图层做 blur 时透明区域出灰色棋盘格**：`show layer master at Transform(blur=…)` 时，画面上没被任何图盖住的透明区（例如加左右黑边的 4:3 CG 两侧）会被渲染成不透明的灰色棋盘格。有黑边的图下面先 `scene black` 垫一层不透明底。
+- **`config.skipping = "fast"` 不执行台词**：它直接跳到下一个选项，爬行器用它会「0 句、0 报错」地假通过。全剧本爬行用 `config.skipping = True`，并统计每个场景实际执行了几句。
+- **菜单里的 `Jump` 留在菜单上下文**：从游戏菜单（ShowMenu 打开）里跳到剧情 label，要用 `renpy.jump_out_of_context(label)`；直接 `Jump` 会让剧情在菜单的上下文里继续跑。
