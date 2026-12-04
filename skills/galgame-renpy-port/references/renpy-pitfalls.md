@@ -74,6 +74,7 @@
 ## 影片
 
 - `renpy.movie_cutscene` 是全屏影片模式，界面层（字幕、按钮）都会被盖住、不能叠加。要在影片上叠歌词等，用界面里的 `Movie` 显示物：在 `default` 里建一次（界面重算时新建会被当成换片、一直起播不了），并用**专用声道**（`register_channel("xx_movie", "music", loop=False, movie=True)`）——用默认的 `movie` 声道时 Movie 显示物不起播。播放位置用 `renpy.music.get_pos(声道)` 驱动 `DynamicDisplayable`，`get_playing` 变成 None 即播完。
+- **影片有声没画 / 黑屏、桌面和安卓不能播而网页能播**：Ren'Py 自带的 FFmpeg 不解 H.264 / H.265，也不解 AAC（8.5.2 `doc/movie.html`）；H.264 + AAC 的 MP4 只在网页版靠浏览器解码。原版是 MP4（Unity 等引擎常见）的一律转码，推荐 VP9 或 AV1 + Opus 装进 WebM，改后缀不算转码。YUV444 没有硬件加速，用 `-pix_fmt yuv420p`。带 alpha 的影片 Ren'Py 不读 alpha：`alphaextract` 抽出遮罩、`hstack` 并排编码，`Movie(play=…, side_mask=True)`。验收时看画面真的在动，不要只看声道在 `playing`。
 - ASS 字幕直接转 JSON 在 Ren'Py 里画：`\kf` 卡拉 OK = 唱过的字主色、没唱的副色（逐字按时间比例切），`\fad(入,出)` 淡入淡出，对齐号 1–9 对应锚点，描边 / 阴影用 `outlines`。好处是随语言切换、网页版不用多一份影片；字幕指定的商业字体换成已随包的字体。
 - **先看影片本身有没有烧字幕**：第三方移植包常把汉化组的字幕直接烧进影片（同一份字幕会出两份）。截一帧原片对比；同作品别的发行形态（旧版移植包、原版）里可能有无字幕原片，换成原片再叠。找不到原片的就保持烧录、不叠加，并写进文档。
 
@@ -89,6 +90,7 @@
 - **自绘选项界面没有选项前自动存档**：`config.autosave_on_choice` 只在 `menu()` 里生效。用 `call_screen` 显示选项时，调用前自己 `renpy.force_autosave(True)`（`renpy.game.after_rollback` 时跳过）。存档卡片要显示台词摘录就在每次交互时写 `save_name`，`FileSave`、`QuickSave` 和自动存档都会用它。
 - **停在 `extend` 续句上切语言，前半句还是旧语言**：SDK 的 `extend` 拼的是上一句已显示的 `_last_say_what`，切语言只按新语言重跑当前这句的翻译块。记下本句各段的翻译 id 和语言，续句执行前按当前语言从 `translator.default_translates` / `language_translates` 重建前缀。来源链拼不出当前前缀时不要动（快速跳读会跳过 `begin` 回调）。切语言时 Ren'Py 原地重跑本句、不回滚 store，重建后要同步记下的语言。
 - **`.rpy` 里以 `__` 开头的名字被改名**：Ren'Py 会把 `__名字`（连字符串里出现的也算）改成文件私有名，`eval` 环境里的变量不要用双下划线开头。
+- **看过一句就整部「已读」**：已读按**当前语句名**记（`Context.seen_current` 查 `persistent._seen_ever`）。剧情台词全部经同一处 `renpy.say(...)` / 同一个 python 语句发出（运行时函数里桥接对白、自写解释器）时，所有台词共用一个已读键：读过第一句后「只跳已读」会一路跳到底，已读颜色也全错。对白生成成原生 say 语句（带固定 id）；做不到就自己按稳定台词 id 记已读，并接管跳过判定。
 - **label 回调里 `seen_label` 永远为真**：`Label.execute` 先 `mark_seen` 再调 `config.label_callbacks`。要判断「这个场景以前读完过」得自己记（进入下一个场景时把上一个登记为已读）。
 - **`default` 变量当跨上下文交接值不可靠**：开新游戏时会重新赋默认值。从标题菜单把参数交给 `Start("label")` 用不带 `default` 的 store 属性。
 - **store 里的 `dict` 是 RevertableDict**：`init python` 里用 `json.load` 读进来的普通 dict，`isinstance(x, dict)` 为 **False**（`list` / `set` 同理）。拿它过滤界面控件表，整页控件会**静默不画**（不报错、lint 也查不出）；试听表这类分支也会走错。判断用 `hasattr(x, "get")` 或 `collections.abc.Mapping`。设置页「只有底图、按钮全没了」先查这个。
