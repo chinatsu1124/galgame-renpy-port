@@ -163,7 +163,7 @@
 - **自定义着色器取不到 sampler2D 统一量**（ShaderError / KeyError）：查表类滤镜改成多项式系数，用 vec4 统一量传入。
 - **`AlphaMask` 只用遮罩的 alpha**：灰度遮罩图（不透明 RGB）先把红通道写进 alpha：`im.MatrixColor(Image(mask), im.matrix(0,0,0,0,1, 0,0,0,0,1, 0,0,0,0,1, 1,0,0,0,0))`（ImageDissolve 内部也是这么做的）。
 - `Displayable.visit()` 要返回 displayable 列表，返回路径字符串会出错。
-- **每张新图都卡一下 / 网页版每张图都先糊后清**：Ren'Py 只预测原生 `show` / `scene` 语句和界面（往后看 `config.predict_statements` = 32 条）。画面由 `$ 运行时函数(...)` 驱动时预测器什么都看不到，每张图都是显示那一刻才加载；网页版图片按需下载，没下完先显示 `_placeholders/` 里的低分辨率占位图（马赛克），下完再换。做法：在 `config.predict_callbacks`（每次交互都跑；网页端空闲帧几乎不进 expensive 那条路）里从当前语句往后走几句台词，把后面 `$` 语句的字面量参数解析成图片文件，交给 `renpy.display.predict.displayable()`；或者把运行时调用做成带 `predict` 的自定义语句。只做预测，不执行剧本代码。resolver 要调用运行时自己的「名字 → 文件」函数、返回和运行时同一种 displayable（缓存键才对得上），且不能带 `renpy.image_size` 这类同步解码。用 `config.debug_image_cache` 跑同一段剧情比较 `Total Miss` 条数来验证（六部作品实测剧情图 miss 从几十到两百多降到 0–1）；回想在嵌套上下文里运行，预测可能基本不生效（未实测，接入后要在回想里单独量一次）。
+- **每张新图都卡一下 / 网页版每张图都先糊后清**：Ren'Py 只预测原生 `show` / `scene` 语句和界面（往后看 `config.predict_statements` = 32 条）。画面由 `$ 运行时函数(...)` 驱动时预测器什么都看不到，每张图都是显示那一刻才加载；网页版图片按需下载，没下完先显示 `_placeholders/` 里的低分辨率占位图（马赛克），下完再换。做法：在 `config.predict_callbacks`（每次交互都跑；网页端空闲帧几乎不进 expensive 那条路）里从当前语句往后走几句台词，把后面 `$` 语句的字面量参数解析成图片文件，交给 `renpy.display.predict.displayable()`；或者把运行时调用做成带 `predict` 的自定义语句。只做预测，不执行剧本代码。resolver 要调用运行时自己的「名字 → 文件」函数、返回和运行时同一种 displayable（缓存键才对得上），且不能带 `renpy.image_size` 这类同步解码。用 `config.debug_image_cache` 跑同一段剧情比较 `Total Miss` 条数来验证（六部作品实测正篇与回想的剧情图 miss 从几十到两百多降到 0–3；网页端合成工程先糊后清 64/64 → 2/64）。现成的通用实现：`scripts/renpy_predict/`（`port_predict.rpy` + 每作一个 resolver）。**回想（`renpy.call_replay`）是嵌套上下文**：SDK 的预测协程在 `len(contexts) >= 2` 时不调 `config.predict_callbacks`，只预测父上下文的画面，所以只挂这两个回调的话回想里等于没预测（实测某回想 30 句 miss 9 条，自动推进还极慢）；要另外包一层 `config.predict_statements_callback`（任何上下文每次交互都会调），嵌套时在那里做同一步。包这一层的 `init` 优先级不能超过 999：超出 −999…999 的范围 lint 会报 error。
 - **网页版提前下好的图偶尔又变回占位图**：下载完成后 SDK 只把缓存里的占位图作废，要等下一次预测 / 显示才解码真图；真文件约 70 秒后从内存文件系统删除，但删除循环写在 `process_downloaded_resources` 的 `if not queue: return` 之后，只在还有别的下载没完成时才跑。所以平时慢慢读不会丢图；「一句停很久 + 期间有下载一直没完成（大 BGM、卡住的请求）」时才会。包一层 `renpy.exports.flush_cache_file`：作废之后立刻对那几个缓存项 `renpy.display.im.cache.get(图, predict=True, texture=True)`（实测这种情形 1/64 → 0/64，不增加卡顿）。
 
 ## 发行包
@@ -179,3 +179,4 @@
 - **等待后台进程别用 `pgrep -f`**：它会匹配到发起等待的那条命令本身，永远等不完。用 PID、日志标记或 flock。
 - **冒烟启动器超时 / 崩溃也返回 0**：包一层启动器时，超时、进程异常退出、新生成了 `traceback.txt`、日志里有失败标记，都要返回非 0；否则「跑过了」和「跑挂了」在流水线里没有区别。
 - **测了 0 条也报通过**：回归脚本用正则从剧本里捞要测的条目时，换一部作品命名格式不同就匹配 0 条，然后打印「0/0 正常」。捞到的条数要断言大于 0。
+- **`init` 优先级超出 −999…999，lint 报 error**：`init 1900 python:` 能运行，但 `renpy.py <工程> lint --error-code` 报「The init priority (1900) is not in the -999 to 999 range」并返回 1。想「最后执行」就用 `init 999`，别的文件里要在它之后的设置挪到 999 之前。

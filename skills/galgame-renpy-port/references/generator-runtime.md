@@ -42,7 +42,7 @@
 所以：
 - 新作默认生成原生语句。立绘用 `layeredimage`（部件文件 + 偏移由生成器写出定义），位置 / 缩放 / 色阶用带参数的 transform，一行里的多个对象变化输出成多条 `show` 加一条 `with`。对象状态由生成器在离线时跟踪（很多引擎的剧本每行自带完整状态快照，不需要自己模拟控制流）。
 - 留给运行时的只有原生表达不了的：一句台词中途按语音时间点换表情、原引擎特有的滤镜、粒子。这些调用用**自定义语句**（`renpy.register_statement`，写在文件名排最前的 `python early` 里）而不是 `$`：能带 `predict`（返回要预加载的 displayable）和 `lint` 回调。
-- 已经用 `$ 调用` 写完并发布的作品：不重写剧本，在 `config.expensive_predict_callbacks` 里补预测（从当前语句往后走几句，把 `$` 语句的字面量参数解析成图片文件；见 renpy-pitfalls「渲染与图像预测」）。
+- 已经用 `$ 调用` 写完并发布的作品：不重写剧本，接上 `scripts/renpy_predict/port_predict.rpy`，每作写一个 resolver（把 `$` 语句的字面量参数交给运行时自己的「名字 → 文件」函数，返回同样构造的 displayable）；见 renpy-pitfalls「渲染与图像预测」。
 
 ## 生成器守则（都出过事）
 

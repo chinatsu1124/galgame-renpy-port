@@ -5,7 +5,7 @@
 | 目录 | 文件 | 用途 |
 |---|---|---|
 | `common/` | `make_icons.py`、`check_icons.py` | 各平台图标：生成（主视觉方形裁切 + logo 放安全区；`--fill-missing` 只补缺的）与发布前检查（齐全且不是 Ren'Py 默认图，可查 APK） |
-| | `gl_run.py` | 离屏 GL 冒烟启动器（Windows）：窗口放屏幕外、不抢焦点，`KEY=VAL` 作为环境变量传给游戏；需设置 `RENPY_SDK` |
+| | `gl_run.py`、`noop_editor.edit.py` | 离屏 GL 冒烟启动器（Windows）：窗口放屏幕外、不抢焦点、哑音频，`KEY=VAL` 作为环境变量传给游戏；需设置 `RENPY_SDK`。返回码 0 正常 / 124 超时 / 2 新 traceback / 1 `SMOKE-FAIL` / 3 进程非 0；`noop_editor.edit.py` 防止出错时在桌面弹记事本（自动设置） |
 | | `match_glyph.py` | 字体识别 / 校验：候选字体逐字在参考图（按钮图、字库图集、识字体网站的预览图）里找位置后打分，可模拟加粗 / 柔化；同款 0.97–0.99、不同款约 0.92（`--dump` 出叠图）；另需 numpy、scipy |
 | | `win_bg_probe.py` | 在后台运行原版 exe 截图：窗口挪到屏幕外、PostMessage 输入、PrintWindow 截图，`--vsize` 按虚拟分辨率换算点击坐标 |
 | `kirikiri/` | `psb.py` | PSB / MDF 读取（KAGEX `.scn`、`.psb`、`.pimg`）→ Python 对象 |
@@ -21,6 +21,9 @@
 | `qlie/` | `qlie_unpack_v1.py` / `v3.py` / `v31.py` | QLiE FilePackVer 1.0·2.0 / 3.0 / 3.1 解包 |
 | | `inspect_abmp.py`、`dump_b_timeline.py` | ABMP（`.b`）结构解析、动画时间轴导出 |
 | | `dpng.py`、`normalize_dpng.py` | DPNG 分块图片 → 标准 PNG（原地转换） |
+| `renpy_predict/` | `port_predict.rpy`、`example_predict.rpy` | 给 `$ 运行时函数(...)` 驱动的剧本补图像预测（含回想的嵌套上下文、网页端下载完成即解码）；每作只写一个 resolver。实测剧情图 miss 降到 0–3、网页先糊后清 64/64 → 2/64。见目录里的 README |
+| `renpy_accept/` | `zz_port_accept.rpy`、`port_accept_impl.py`、`install_accept.py`、`contact_sheet.py` | 通用验收爬行器：真实启动、真实输入把每个界面点一遍（桌面 / 触屏），找出「没有标题」「点了没反应」「触屏退不出」「抛异常」「回标题 BGM 不对」，API + 界面存读档往返；存档目录隔离、不碰用户档；截图拼总览图 |
+| | `port_gate.py` | 交付 / 发布闸门：lint → 项目静态检查 → 爬行（桌面 + 触屏）→ 断言冒烟，通过时记内容哈希（`gate_ok.json`），发布脚本用 `--verify` 拒绝改过没重验的成品。见目录里的 README（含反向测试） |
 | `renpy_android/` | `android_packs.py`、`android_dl.py`、`android_dl.rpy` | 超过 4 GB 的作品：小 APK + 首次启动在游戏里下载 RPA 素材包（确定性打包、断点续传、校验、多镜像），见目录里的 README |
 | `renpy_web/` | `patch_web_cache.py` | 替换 Ren'Py 网页版的 service worker：初始包和按需下载的素材存进 Cache Storage，条件请求确认 |
 | | `patch_web_index_ios.py` | 网页版 index.html 的 iOS 修正：主屏幕布局、不透明图标、短名、转屏比例；外壳提示按浏览器语言显示 |
