@@ -217,3 +217,4 @@
 - **`config.skipping = "fast"` 不执行台词**：它直接跳到下一个选项，爬行器用它会「0 句、0 报错」地假通过。全剧本爬行用 `config.skipping = True`，并统计每个场景实际执行了几句。
 - **菜单里的 `Jump` 留在菜单上下文**：从游戏菜单（ShowMenu 打开）里跳到剧情 label，要用 `renpy.jump_out_of_context(label)`；直接 `Jump` 会让剧情在菜单的上下文里继续跑。
 - **别用 shell stdin 传中文源码**：PowerShell / 管道会把中文写成 `?`；用编辑器的 UTF-8 写文件，或先写 UTF-8 临时文件再让 Python 读取拼接。
+- **在 `config.label_callbacks` 里抛异常停不住剧情**：爬行器想「走到下一个场景 label 就停」，在回调里 `raise` 自定义异常，外层 `renpy.call_in_new_context` 的 `try/except` 收不到——异常先被 Ren'Py 的脚本执行器当成错误，弹出错误界面后卡住（离屏跑就一直挂到超时）。改抛控制流异常 `renpy.game.JumpException("停止label")`，那个 label 里 `$ renpy.set_return_stack([])` 再 `return`，新上下文就干净地结束。
