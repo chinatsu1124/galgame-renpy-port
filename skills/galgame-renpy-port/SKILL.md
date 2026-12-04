@@ -1,6 +1,6 @@
 ---
 name: galgame-renpy-port
-description: 把 Galgame / 视觉小说从原引擎（QLiE、KiriKiri Z / KAG / KAGEX、Entis GLS / Cotopha，以及其他未知引擎）转译成原生 Ren'Py 工程，并在网页、电脑、手机上发布。覆盖解包、文件名还原、反编译系统脚本、写《引擎语义》、剧本生成器 + 运行时、原版界面复刻、对照原版验收、Ren'Py 多平台 / 网页打包。Use when porting a visual novel / galgame to Ren'Py, converting engine scripts (QLiE .s/.b ABMP, KiriKiri XP3 / TJS2 / PSB .scn / TLG, Entis NOA / CSX), building a scenario generator, or debugging Ren'Py port issues such as layout offsets, transitions, web memory, save pickling.
+description: 把 Galgame / 视觉小说从原引擎（QLiE、KiriKiri Z / KAG / KAGEX、Entis GLS / Cotopha，以及其他未知引擎）转译成原生 Ren'Py 工程，并在网页、电脑、手机上发布。覆盖解包、文件名还原、反编译系统脚本、写《引擎语义》、剧本生成器 + 运行时、原版界面复刻、对照原版验收、Ren'Py 多平台 / 网页打包。Use when porting a visual novel / galgame to Ren'Py, converting engine scripts (QLiE .s/.b ABMP, KiriKiri XP3 / TJS2 / PSB .scn / TLG, Entis NOA / CSX, Unity AssetBundle / IL2CPP), building a scenario generator, or debugging Ren'Py port issues such as layout offsets, transitions, web memory, save pickling.
 ---
 
 # Galgame → Ren'Py 移植
@@ -50,7 +50,7 @@ Ren'Py 本身的坑集中在 [references/renpy-pitfalls.md](references/renpy-pit
 ## 阶段 1：识别引擎与解包
 
 1. 看文件特征识别引擎（[references/new-engine.md](references/new-engine.md) 有特征表）：
-   QLiE = `GameData/*.pack`（尾部 `FilePackVer`）；KiriKiri = `*.xp3` + `*.tjs` / `*.ks` / `*.scn`；Entis = `*.noa` + `*.csx`。
+   QLiE = `GameData/*.pack`（尾部 `FilePackVer`）；KiriKiri = `*.xp3` + `*.tjs` / `*.ks` / `*.scn`；Entis = `*.noa` + `*.csx`；Unity = `UnityPlayer.dll` + `<游戏>_Data/`（资源容器、代码后端、剧情框架要分别认，见 [references/engine-unity.md](references/engine-unity.md)）。
 2. 先用现成工具（GARbro、arc_unpacker、引擎专用 dump 工具），解不开再自己按 exe 反编译写解包器。
 3. **文件名还原**：加密封包常常只存哈希。字典来源依次是剧本里出现的全部字符串（加常见扩展名）、命名规律展开（立绘 `<基名>_<档>_<图层号>`、CG 加 `large_` / `thum_` 前缀）、UI 布局表里的文件名列。还原不了的按内容和引用关系认。
 4. 清点：统计各类格式和数量，标出私有格式（TLG、DPNG、ERI、ABMP……）。
@@ -99,7 +99,7 @@ Ren'Py 本身的坑集中在 [references/renpy-pitfalls.md](references/renpy-pit
 
 ## 文件索引
 
-- 引擎参考：[engine-qlie.md](references/engine-qlie.md)、[engine-kirikiri.md](references/engine-kirikiri.md)、[engine-entis.md](references/engine-entis.md)、[engine-artemis.md](references/engine-artemis.md)、[engine-bgi.md](references/engine-bgi.md)（含民间汉化提取）、[engine-leaf.md](references/engine-leaf.md)、[new-engine.md](references/new-engine.md)（未知引擎怎么下手）
+- 引擎参考：[engine-qlie.md](references/engine-qlie.md)、[engine-kirikiri.md](references/engine-kirikiri.md)、[engine-entis.md](references/engine-entis.md)、[engine-artemis.md](references/engine-artemis.md)、[engine-bgi.md](references/engine-bgi.md)（含民间汉化提取）、[engine-leaf.md](references/engine-leaf.md)、[engine-unity.md](references/engine-unity.md)（Unity，整理自外部教程）、[new-engine.md](references/new-engine.md)（未知引擎怎么下手）
 - 通用参考：[assets.md](references/assets.md)、[generator-runtime.md](references/generator-runtime.md)、[ui.md](references/ui.md)、[verification.md](references/verification.md)、[acceptance.md](references/acceptance.md)（交付前验收表）、[packaging-web.md](references/packaging-web.md)、[renpy-pitfalls.md](references/renpy-pitfalls.md)
 - 模板：[templates/引擎语义.md](templates/引擎语义.md)、[templates/移植进度总览.md](templates/移植进度总览.md)、[templates/progressive_download.txt](templates/progressive_download.txt)
 - 脚本：[scripts/README.md](scripts/README.md)

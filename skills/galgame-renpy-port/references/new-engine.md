@@ -12,6 +12,7 @@
 | `Scene.pck`、`Gameexe.dat`、`*.ss` | SiglusEngine | 剧本是字节码 |
 | `nscript.dat`、`arc.nsa` | NScripter / ONScripter | 剧本明文 + 简单异或 |
 | `*.ypf`、`*.ybn` | YU-RIS | |
+| `UnityPlayer.dll` + `<游戏>_Data/`（`*.assets`、`*.resS`、`Managed/` 或 `GameAssembly.dll`） | Unity（剧情框架另认：Naninovel、Fungus、宴、自研） | [engine-unity.md](engine-unity.md)（整理自外部教程，没有亲自移植过） |
 | `data.xp3` 但 exe 是 Unity / Electron | 先确认真正的运行时 | |
 
 前三行是实际移植过的；其余几行只是识别线索，没有亲自移植过，细节以对应工具和社区资料为准。
