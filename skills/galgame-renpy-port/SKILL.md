@@ -89,7 +89,7 @@ Ren'Py 本身的坑集中在 [references/renpy-pitfalls.md](references/renpy-pit
 
 ## 阶段 7：打包发布
 
-网页版最容易出问题：按需下载规则（语音放在 `game/audio/` 下会被当成音乐、永不释放内存，要先 `- music <语音目录>/**` 排除；只把 voice 规则写在前面不起作用）、`game.zip` 体积、网页视频不能用 `nearest False`。详见 [references/packaging-web.md](references/packaging-web.md)。剧本是 `$ 运行时函数(...)` 的工程，网页版要先接上 `scripts/renpy_predict/`（图像预测），否则每张图都先显示马赛克占位图。
+网页版最容易出问题：按需下载规则（语音放在 `game/audio/` 下会被当成音乐、永不释放内存，要先 `- music <语音目录>/**` 排除；只把 voice 规则写在前面不起作用）、`game.zip` 体积、网页视频不能用 `nearest False`。详见 [references/packaging-web.md](references/packaging-web.md)。剧本是 `$ 运行时函数(...)` 的工程，网页版要先接上 `scripts/renpy_predict/`（图像预测），否则每张图都先显示马赛克占位图。这类工程在 iOS 上还容易被系统杀掉：启动时整套剧本和字节码缓存都解进 wasm，到标题就能超过 1 GB。按 packaging-web「首包与启动内存」处理（字节码孪生条目、紧凑调用、翻译延迟载入、排除到不了的剧本副本）。在共用构建机上排队打包前，先看同一文件里的「构建机（CI）」。
 **发布前跑图标检查**（`scripts/common/check_icons.py`）：工程根目录缺 `icon.ico` / `icon.icns` / `web-icon.png` / `android-icon_*` / `*-presplash` 时，对应平台会静默用 Ren'Py 默认图，安卓打完还要查 APK。
 安卓签名：同一作品发布后**永远不要换签名密钥**，否则用户无法覆盖安装；新作品第一次发布时生成密钥并立刻做离线备份。APK 上限 4 GB（不支持 ZIP64），更大的作品用「小 APK + 游戏内下载素材包」（`scripts/renpy_android/`），不要为安卓降画质。
 
