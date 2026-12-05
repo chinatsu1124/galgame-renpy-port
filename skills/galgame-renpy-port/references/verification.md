@@ -109,6 +109,7 @@
 ## 截图与网页版验证的两个坑
 - **Windows 会话 0 屏幕太小**：通过 SSH 启动的进程在会话 0，虚拟桌面只有约 1024 宽，Ren'Py 窗口被压到 922×518，看不清字形细节。要 1:1 截图就用一次性计划任务（`schtasks /create … /it`，用 pythonw，不弹控制台）在用户的桌面会话里启动：窗口放屏幕外、`SDL_WINDOW_NO_ACTIVATION_WHEN_SHOWN=1` 不抢焦点、`SDL_AUDIODRIVER=dummy` 不出声，跑完删除任务。桌面有 DPI 缩放时截图是 2 倍尺寸，正好当高分屏效果看。
 - **无头 Chrome 测网页版会误报「下载失败」**：`--virtual-time-budget` 到时就结束，正在下载的 game.zip 被中断，外壳显示 network error。要确认网页版能进标题，用真实浏览器标签页，或者直接 curl 完整下载入口文件确认 200 和大小。
+- **软件 WebGL 的无头浏览器很慢，标题渐入没完就点会假失败**：无头 Chromium 走 SwiftShader 时帧率低。带渐入的标题要等画面停住、按钮真能点；测试脚本里的就绪标志还是假就不要点。点早了像「开始没反应」，修等待之后同一套流程能走完。存档是否活过刷新要两样一起看：IndexedDB 里 `/home/web_user/.renpy/<config.save_directory>/` 下出现槽位文件（文件名 `<页>-<槽>-LT1.save`，第 1 页第 1 槽是 `1-1-LT1.save`），以及刷新后读档界面的截图里同一槽还在、点下去回到原句。只看键名，或只在当次会话里读档，都会把「刷新后丢档」放过去。Chromium 和 WebKit 各走一遍，一边测完再开另一边。
 
 ## 全剧本爬行用 slow 跳过
 - Ren'Py 的 `config.skipping = "fast"` 会**整句跳过 say 语句**（`character.py`：fast skipping 时直接 return，不建文字、不渲染），爬行只验证了 Python 和跳转；文字标签、注音、字体缺字、对话框界面的异常都测不到。爬行用 `"slow"` 跳过（每句真正显示一帧），7 万句约 40–60 分钟。日志别只靠启动器回显，结束后拷 `log.txt`。

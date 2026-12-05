@@ -60,12 +60,31 @@
 | 网页 | `web-icon.png`、`web-presplash.jpg` |
 | 安卓 | `android-icon_foreground.png`、`android-icon_background.png`（432²），`android-presplash.jpg` |
 
-- `scripts/common/check_icons.py <工程> [--sdk <SDK>] [--apk <apk>]`：检查齐全、且和 SDK 里的默认图（`rapt/templates/`、`web/web-presplash.jpg`）不同（按 md5 和感知哈希；纯色背景层只比文件）。**打包脚本在打包前调用，失败就停**；安卓打完再带 `--apk` 查一遍 APK 里的启动图标。
+- `scripts/common/check_icons.py <工程> [--sdk <SDK>] [--apk <apk>]`：检查齐全、且和 SDK 里的默认图（`rapt/templates/`、`web/web-presplash.jpg`）不同（按 md5 和感知哈希；纯色背景层只比文件），并检查 `web-icon.png` 是正方形且边长 ≥ 512。**打包脚本在打包前调用，失败就停**；安卓打完再带 `--apk` 查一遍 APK 里的启动图标。
 - `scripts/common/make_icons.py <工程> --fill-missing`：用已有的 `web-icon.png` / `web-presplash` 补齐缺的文件，不动已有的。
 - 补图前先看一眼现有图标：自动生成器不要对已经发布过、图标正常的工程整体重跑（会覆盖原图标）。
+- **`web-icon.png` 必须是正方形且边长 ≥ 512**。`launcher/game/web.rpy` 的 `generate_web_icons`（8.5.2 与 8.6.2 相同）：文件缺失时改用 SDK 自带的 `web/web-icon.png`，打包不报错；文件在但不是正方形，或宽 < 512，直接 `RuntimeError`（`The icon must be square` / `The icon must be at least 512x512 pixels`），整次 `web_build` 失败。不能把 192×192 的 `android-icon-xxxhdpi.png` 或 432×432 的自适应背景改名顶上。缺图的工程试构建可以先留空、用默认图，上线前再换上合格的图标重打。
 
+
+## 接收别人交来的工程
+
+只构建你有权发布的工程。审查通过之前只做只读扫描：不运行工程里的脚本，不在这份目录里执行 git，不 `pickle.loads` `.rpyc`。`.git/hooks/` 里只要有不是 `.sample` 的文件，git 命令就会执行它。
+
+代码扫描至少包括：`emscripten` / `run_script`、`eval(` / `exec(`、写模式的 `open(`、网络访问、`config.savedir` 被改写。网页版的 `game/` 在内存文件系统里，把存档目录指到 `game/saves` 时，刷新页面存档全部消失。网页上发现这种覆盖，用 `python early` 在 `renpy.emscripten` 下把 `config.savedir` 设回 `None`（走持久化目录），不要改作者其余文件。
+
+发行包的默认分类规则盖不住暂存目录：
+
+- `*.keystore`、`game/saves/`、以点开头的路径（含 `.git`）默认不进包，但同步过来时仍在暂存里。`android.json` 的 `update_keystores` 为真时，打安卓会用到作者附带的密钥。暂存时排除 `*.keystore`，不要把别人的密钥留在构建机上。
+- `game/cache/` 默认只排除 `bytecode-*.rpyb`、`build_info.json`、`build_time.txt`。工程里常见还会有 `py3analysis.rpyb`、`screens.rpyb`、`shaders.txt`，换 SDK 后也不该沿用。暂存时排除整个 `game/cache/`。
+
+同步到暂存目录时显式排除：`.git`、`game/cache`、`game/saves`、`*.keystore`。SDK 版本怎么认，见 renpy-pitfalls「工具链」。
 
 ## 网页版（RenPyWeb）
+
+### 8.6 的浏览器门槛
+
+- **网页版要 WebGL 2.0**。8.6 changelog：移动端和网页要求 OpenGL ES 3.0 上下文（网页就是 WebGL 2.0）；桌面是先要 OpenGL 3.3，失败再回退 OpenGL 2.0。iOS / iPadOS 上 WebGL 2.0 从 15.0（Safari 15）起才有，macOS 要 Safari 15+，更早的系统打不开 8.6 网页版。发布说明里写明这条门槛。
+- **WebM 在 Safari 上会失败，引擎再试同名 `.mp4`**。官方 `doc/web.html`：Safari 不支持 WebM 时，网页播放器把扩展名换成 `.mp4` 再请求一次，旁边没有这个文件就没有画面。桌面和安卓的自带解码器不解 H.264，所以这份 `.mp4` 只给网页兜底（见 renpy-pitfalls「影片」）。片源若是 AV1 的 WebM，能开 WebGL 2.0 的旧 Safari 仍然播不了。要兼容就把同名 H.264 `.mp4` 放在旁边；只统计「有没有视频文件」不够。旧系统上的实际播放这次没有测，只核对了编码和上述文档。
 
 ### 内存模型（读 SDK `renpy/webloader.py`、`launcher/game/web.rpy`）
 

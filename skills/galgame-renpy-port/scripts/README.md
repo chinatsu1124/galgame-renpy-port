@@ -4,7 +4,7 @@
 
 | 目录 | 文件 | 用途 |
 |---|---|---|
-| `common/` | `make_icons.py`、`check_icons.py` | 各平台图标：生成（主视觉方形裁切 + logo 放安全区；`--fill-missing` 只补缺的）与发布前检查（齐全且不是 Ren'Py 默认图，可查 APK） |
+| `common/` | `make_icons.py`、`check_icons.py` | 各平台图标：生成（主视觉方形裁切 + logo 放安全区；`--fill-missing` 只补缺的）与发布前检查（齐全、不是 Ren'Py 默认图、web-icon 正方形且 ≥512，可查 APK） |
 | | `gl_run.py`、`noop_editor.edit.py` | 离屏 GL 冒烟启动器（Windows）：窗口放屏幕外、不抢焦点、哑音频，`KEY=VAL` 作为环境变量传给游戏；需设置 `RENPY_SDK`。返回码 0 正常 / 124 超时 / 2 新 traceback / 1 `SMOKE-FAIL` / 3 进程非 0；`noop_editor.edit.py` 防止出错时在桌面弹记事本（自动设置） |
 | | `match_glyph.py` | 字体识别 / 校验：候选字体逐字在参考图（按钮图、字库图集、识字体网站的预览图）里找位置后打分，可模拟加粗 / 柔化；同款 0.97–0.99、不同款约 0.92（`--dump` 出叠图）；另需 numpy、scipy |
 | | `win_bg_probe.py` | 在后台运行原版 exe 截图：窗口挪到屏幕外、PostMessage 输入、PrintWindow 截图，`--vsize` 按虚拟分辨率换算点击坐标 |

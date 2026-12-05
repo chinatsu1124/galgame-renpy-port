@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""发布前检查：工程的各平台图标都存在、且不是 Ren'Py 默认图标；可选检查打出来的 APK 里的启动图标。
+"""发布前检查：工程的各平台图标都存在、且不是 Ren'Py 默认图标；web-icon.png 须为正方形且边长 ≥512；可选检查打出来的 APK 里的启动图标。
 
   python3 scripts/common/check_icons.py <工程目录> [--sdk <Ren'Py SDK>] [--apk <xxx.apk>]
 退出码 1 = 有问题（打包脚本 打包前调用，失败就不打）。
@@ -86,6 +86,12 @@ def main():
                 if similar(im, d):
                     bad.append(f'{plat}: {hit[0]} 看起来就是 Ren\'Py 默认图（{r}）')
                     break
+            if hit[0] == 'web-icon.png':
+                w, h = im.size
+                if w != h or w < 512:
+                    bad.append(
+                        f'web: web-icon.png 是 {w}×{h}，要正方形且边长 ≥512'
+                        '（缺文件会静默用默认图；太小或不是正方形会让 web_build 失败）')
     if a.apk:
         ## AAPT2 会把 res/ 下的文件名混淆（res/0Z.png），只能按内容找：
         ## 必须有和本作前景 / 背景层相似的图，且不能有和 Ren'Py 默认前景相似的图

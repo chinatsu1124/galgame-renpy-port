@@ -2,7 +2,7 @@
 
 基于 Ren'Py 8.5.2 验证。按「现象 → 原因 → 做法」排列，按主题分节；新坑补到对应主题下，不要按时间另开一节。
 
-> **升级到 8.6 之前先评估**（官方 changelog / incompatible）：翻译 id 的算法变了（`config.tlid_only_considers_say` 默认真，`voice` 语句不再参与，带语音 + 翻译的作品 id 会变）；手机和网页要求 OpenGL ES 3.0，底层换成 SDL3；`--compile` 默认删除孤儿 `.rpyc`；按钮改为按下和抬起在同一个按钮上才触发；图像缓存默认值、say / choice 层等也有调整。
+> **升级到 8.6 之前先评估**（官方 changelog / incompatible）：翻译 id 的算法变了（`config.tlid_only_considers_say` 默认真，`voice` 语句不再参与，带语音 + 翻译的作品 id 会变）；手机和网页要求 OpenGL ES 3.0（网页即 WebGL 2.0，浏览器门槛和 WebM 兜底见 packaging-web「8.6 的浏览器门槛」），底层换成 SDL3；`--compile` 默认删除孤儿 `.rpyc`；按钮改为按下和抬起在同一个按钮上才触发；图像缓存默认值、say / choice 层等也有调整。`.rpyc` 头里的 `script_version` 不能用来区分 8.5 和 8.6，见下文「工具链」。
 
 ## 布局与坐标
 
@@ -180,6 +180,7 @@
 
 ## 工具链
 
+- **`.rpyc` 头的 `script_version` 分不出 8.5 和 8.6**：8.5.2 与 8.6.2 的 `renpy.script_version` 都是 `5003000`，文件头都是 `RENPY RPC2`，pickle 里的 `version` 也是这个数。`game/cache/bytecode-312.rpyb` 只说明字节码是 Python 3.12 编的，8.5.2 同样是 3.12，也不能当版本。`config.version` 是作品自己的版本号。有的工程会放一个一行文本的 `game/version`（内容是 SDK 版本），有就当线索，没有也很常见。判定看源码有没有旧 SDK 不存在的 API。对照过两边源码，下面这些 8.6.2 有、8.5.2 没有：`register_shader(..., glsl=)`（8.5.2 的 `ShaderPart` 只接受 `vertex_<优先级>` / `fragment_<优先级>`，`glsl=` 会抛 `Keyword arguments to ShaderPart must be of the form {vertex,fragment}_{priority}`）、`renpy.start_predict_shader`、`renpy.python.compile_cache`、`renpy.game.interface.prediction_task`、`config.preload_threads` / `config.preload_thread_autocap`、`config.gl_program_cache`、`config.font_memory_buffer_size`、`renpy.persistent.pending_save`。`renpy.astsupport.hash64` 在 8.5.2 里就有，不能拿来当 8.6 的证据。不可信的工程不要 `pickle.loads` `.rpyc`，版本只读文件头和源码。要换 SDK 就另下一份，对官网 `checksums.txt` 的 SHA-256 再解压，web 支持包放进同一目录，不要改正在用于已发布作品的那一份。
 - **Windows 上 lint 没输出**：`renpy.exe <工程> lint` 什么都不打印（空 ≠ 干净）。用 SDK 自带 python：`lib\py3-windows-x86_64\python.exe renpy.py <工程> lint`。
 - **WSL 调 Windows 程序时环境变量没传过去**：要在 `WSLENV` 里声明变量名。
 - **从 SSH 启动的 Windows 进程**会在那次 SSH 调用结束时被收掉（连接中途掉线也一样：任务做了一半就没了，没有报错）；长任务保持连接、用计划任务，或用 `Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{CommandLine="cmd /c x.bat"}` 起（不在 SSH 会话的作业对象里），批处理把输出写日志、末尾写完成标记，按标记等待。
