@@ -90,7 +90,7 @@
 - **自绘选项界面没有选项前自动存档**：`config.autosave_on_choice` 只在 `menu()` 里生效。用 `call_screen` 显示选项时，调用前自己 `renpy.force_autosave(True)`（`renpy.game.after_rollback` 时跳过）。存档卡片要显示台词摘录就在每次交互时写 `save_name`，`FileSave`、`QuickSave` 和自动存档都会用它。
 - **停在 `extend` 续句上切语言，前半句还是旧语言**：SDK 的 `extend` 拼的是上一句已显示的 `_last_say_what`，切语言只按新语言重跑当前这句的翻译块。记下本句各段的翻译 id 和语言，续句执行前按当前语言从 `translator.default_translates` / `language_translates` 重建前缀。来源链拼不出当前前缀时不要动（快速跳读会跳过 `begin` 回调）。切语言时 Ren'Py 原地重跑本句、不回滚 store，重建后要同步记下的语言。
 - **`.rpy` 里以 `__` 开头的名字被改名**：Ren'Py 会把 `__名字`（连字符串里出现的也算）改成文件私有名，`eval` 环境里的变量不要用双下划线开头。
-- **看过一句就整部「已读」**：已读按**当前语句名**记（`Context.seen_current` 查 `persistent._seen_ever`）。剧情台词全部经同一处 `renpy.say(...)` / 同一个 python 语句发出（运行时函数里桥接对白、自写解释器）时，所有台词共用一个已读键：读过第一句后「只跳已读」会一路跳到底，已读颜色也全错。对白生成成原生 say 语句（带固定 id）；做不到就自己按稳定台词 id 记已读，并接管跳过判定。
+- **看过一句就整部「已读」**：已读按**当前语句名**记（`Context.seen_current` 查 `persistent._seen_ever`）。剧情台词全部经同一处 `renpy.say(...)` / 同一个 python 语句发出（运行时函数里桥接对白、自写解释器）时，所有台词共用一个已读键：读过第一句后「只跳已读」会一路跳到底，已读颜色也全错。对白生成成原生 say 语句（带固定 id）；做不到就自己按稳定台词 id 记已读，并接管跳过判定。键是**语句名**（`seen_current` 拿当前语句名或它的 `hash64` 查 `_seen_ever`，一个节点一个键），所以剧本里每句一条独立的 `$ 函数(...)`（例如不出对话框的大字台词）不受影响。会出事的是一个节点发出多句：在一条 `$` 里循环调用 `renpy.say`、运行时函数把数据文件逐句念出来、screen 循环显示多句。普查时搜 `renpy.say` 的调用点，以及剧本里 `$` / `python:` 中的 `for` / `while`。
 - **label 回调里 `seen_label` 永远为真**：`Label.execute` 先 `mark_seen` 再调 `config.label_callbacks`。要判断「这个场景以前读完过」得自己记（进入下一个场景时把上一个登记为已读）。
 - **`default` 变量当跨上下文交接值不可靠**：开新游戏时会重新赋默认值。从标题菜单把参数交给 `Start("label")` 用不带 `default` 的 store 属性。
 - **store 里的 `dict` 是 RevertableDict**：`init python` 里用 `json.load` 读进来的普通 dict，`isinstance(x, dict)` 为 **False**（`list` / `set` 同理）。拿它过滤界面控件表，整页控件会**静默不画**（不报错、lint 也查不出）；试听表这类分支也会走错。判断用 `hasattr(x, "get")` 或 `collections.abc.Mapping`。设置页「只有底图、按钮全没了」先查这个。
@@ -99,6 +99,11 @@
 - **`default` 与 `define`**：会变的状态一律 `default`（进存档、可回滚）；`define` 的是常量，不进存档，也不要改它的字段 / 元素。`init python` 里直接赋的全局变量会漏进下一局新游戏。
 - **读档后做数据迁移要挡住回滚**：`label after_load` / `config.after_load_callbacks` 里改了存档数据，结尾调 `renpy.block_rollback()`，否则玩家一回滚迁移就被撤销。
 - **把已发布版本的 `.rpyc` 归档进 `old-game/`**：Ren'Py 靠上一版 `.rpyc` 沿用语句名，旧存档才读得回。launcher 的「Update old-game」（命令行 `renpy.sh launcher update_old_game <工程>`）会重新编译并把 `game/` 下全部 `.rpyc` 复制到和 `game/` 同级的 `old-game/`（打包时自动排除）；官方文档要求持续集成保留这些文件。只靠打包机暂存目录里碰巧留着的 `.rpyc`，换机器 / 清目录就全丢，而且发布当时不会有任何报错。每发一个版本归档一次；换构建环境前先确认归档能还原出同一套语句名。
+- **改了语句的写法，旧档读不回**：`.rpyc` 沿用语句名时按 `Node.diff_info()` 配对新旧节点。`$` / `python` 语句比的是源码文本 `(Python, code.source)`，say 比的是说话人和台词。生成器做「语义不变、写法变了」的重写（例如把 `$ f({…})` 统一改成 `$ call('<JSON>')`）之后，所有匿名语句名都会换掉，旧档回不到原来那句，按语句名记的已读也一起丢了。
+  - 做法：在 `python early` 里临时包住 `Script.merge_names`，只处理剧本目录下的文件。用 `renpy.script.collapse_stmts(old_stmts)` 展开旧 AST，把每个 `Python` 节点的 `code.source` 按生成器的同一规则改写成新写法（单条改写失败就跳过，不影响其他条），然后交回原来的 `merge_names`（它会用 `used_names` 去重）。`init -999` 里把原方法装回去。
+  - 只要还有旧写法的 `.rpyc` 可能被当作合并源（`old-game/`、玩家设备上更新前编译的 `.rpyc`），这个钩子就不能删。
+  - 验证：本机和每一套发行谱系（不同暂存目录各有一套 `.rpyc`）分别作种子重编，逐文件比较语句名集合，要求全部保留；再实际读一个旧档，确认回到同一句、画面对象一致。两部工程实测各保留了约 68 万、71 万个名字。
+  - 同一批里还测到：往已发布的手写 `.rpy` 里**追加**代码，会让这个文件原有的 init 节点换名。要求语句名全部保留时，新代码放进新文件。
 - **改用新的打包机器 / 暂存目录后旧存档全部读不回**：实测从本机打包换成 CI 打包的第一次，匿名语句名保留率是 0%（新暂存目录里没有上一版 `.rpyc`）。换打包流程前先把上一版的 `.rpyc` 复制进新暂存目录；每次发布后把暂存目录里的 `.rpyc` 备份一份，它是唯一能让旧存档读回的东西。
 
 ## 启动流程与标题
