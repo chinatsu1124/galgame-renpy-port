@@ -132,6 +132,8 @@
 - 按钮上的字要放进 `button` 里面当子组件，`hover_color` / `selected_color` 才会随按钮状态变；另起一个 `frame` 叠在按钮上的字永远是 idle 色，也不会跟着按钮的变换（悬停上浮）一起动。
 - `SetScreenVariable` / `ToggleScreenVariable` 作用在**当前顶层界面**上：在被 `use` 的子界面里用它改子界面自己的 `default` 变量，会报「The 'xxx' screen variable does not exist」。子界面要自己的开关状态时用 store 变量（`default` + `SetVariable`），或者由顶层界面传参。
 - **选项点了没反应**：在 `choice` 屏幕内写外层作用域变量要用 `SetLocalVariable`，不要 `SetScreenVariable` 写到外层。
+- **点了画面不变、也关不掉（屏幕参数被打回）**：屏幕的**参数**每次求值都会从 `_kwargs` 重新套用（`renpy/sl2/slast.py` `SLScreen.__call__`），所以 `SetScreenVariable("idx", n)` 改参数名只生效到下一次重绘，又被打回初值。典型受害者：全屏 CG 查看器「点一下看下一张差分，最后一张再点关闭」，结果永远停在第一张，触屏没有右键就出不去。可变状态必须是 `default`：`screen viewer(imgs, idx0=0):` + `default idx = idx0`，调用方传 `idx0=`。被 `use` 的子屏改父屏变量不受影响。验收时用真实点击点到最后一张并确认能关闭，只截第一张图发现不了。
+- **确认框半中半英**：`FileLoad` / `FileSave` / `FileDelete` / `MainMenu` / `Quit` 的确认文案来自 `layout.LOADING` / `OVERWRITE_SAVE` / `DELETE_SAVE` / `MAIN_MENU` / `QUIT`（英文常量）。自定义 `confirm` 屏如果只把按钮换成原版贴图或文字，提示句仍是 "Loading will lose unsaved progress…"。在 `confirm` 屏里按 `message` 是否等于这些常量，换成原版自己的文案（原版字串表里通常都有「读档 / 覆盖 / 删除 / 回标题 / 退出」五条），没有原版文案的再走 tl 翻译。
 - **screen 里的 lambda 读不到 screen 变量**：screen 作用域不是闭包，`lambda: fpage == p` 调用时报 NameError。要么用默认参数固化，要么写 `Action` 子类在 `__call__` / `get_selected` 里用 `renpy.current_screen().scope`。
 - **页签按钮一直显示「选中」**：`ShowMenu("同一个 screen", 参数)` 的 `get_selected` 只看那个 screen 是否在显示。不想要选中态时包成 `Function(renpy.run, ShowMenu(...))`。
 - **CG 鉴赏切差分时报 `unexpected keyword argument '_transition'`**：`Show` / `Hide` 的转场参数叫 `transition`，`ShowMenu` 的才叫 `_transition`。给 `Show` 写 `_transition=` 会被当成界面参数传进 screen，lint 查不出来，要点到第二张才报错。写 `Show("cg_view", transition=Dissolve(…), ids=ids, k=k + 1)`。鉴赏冒烟要全解锁后点一个有多张差分的格子，一直点到返回列表。
