@@ -1,6 +1,6 @@
 # 打包与网页版
 
-只写 Ren'Py 通用部分。服务器、CDN、站点同步等按各自项目的发布流程。
+只写 Ren'Py 通用部分。服务器、CDN、站点同步等按各自项目的发布流程。桌面干净包、源码包和压缩包见 [packaging-desktop.md](packaging-desktop.md)。
 
 ## 版本与命名
 

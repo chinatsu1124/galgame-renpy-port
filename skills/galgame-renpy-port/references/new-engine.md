@@ -11,11 +11,11 @@
 | `*.pfs`、`*.ast`、`*.ipt` | Artemis | 剧本是 Lua 系明文 |
 | `Scene.pck`、`Gameexe.dat`、`*.ss` | SiglusEngine | 剧本是字节码 |
 | `nscript.dat`、`arc.nsa` | NScripter / ONScripter | 剧本明文 + 简单异或 |
-| `*.ypf`、`*.ybn` | YU-RIS | |
+| `*.ypf`、`*.ybn`（YSTB），`.png` 实际是 YCG | YU-RIS | [engine-yuris.md](engine-yuris.md) |
 | `UnityPlayer.dll` + `<游戏>_Data/`（`*.assets`、`*.resS`、`Managed/` 或 `GameAssembly.dll`） | Unity（剧情框架另认：Naninovel、Fungus、宴、自研） | [engine-unity.md](engine-unity.md)（整理自外部教程，没有亲自移植过） |
 | `data.xp3` 但 exe 是 Unity / Electron | 先确认真正的运行时 | |
 
-前三行是实际移植过的；其余几行只是识别线索，没有亲自移植过，细节以对应工具和社区资料为准。
+YU-RIS / QLiE / KiriKiri / Entis 是实际移植过的；其余几行只是识别线索，没有亲自移植过，细节以对应工具和社区资料为准。
 
 不确定时：看 exe 里的字符串（引擎名、版本号、版权行）、封包文件头的魔数、GARbro 能否识别。
 
