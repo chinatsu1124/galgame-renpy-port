@@ -137,6 +137,7 @@
 - **screen 里的 lambda 读不到 screen 变量**：screen 作用域不是闭包，`lambda: fpage == p` 调用时报 NameError。要么用默认参数固化，要么写 `Action` 子类在 `__call__` / `get_selected` 里用 `renpy.current_screen().scope`。
 - **页签按钮一直显示「选中」**：`ShowMenu("同一个 screen", 参数)` 的 `get_selected` 只看那个 screen 是否在显示。不想要选中态时包成 `Function(renpy.run, ShowMenu(...))`。
 - **CG 鉴赏切差分时报 `unexpected keyword argument '_transition'`**：`Show` / `Hide` 的转场参数叫 `transition`，`ShowMenu` 的才叫 `_transition`。给 `Show` 写 `_transition=` 会被当成界面参数传进 screen，lint 查不出来，要点到第二张才报错。写 `Show("cg_view", transition=Dissolve(…), ids=ids, k=k + 1)`。鉴赏冒烟要全解锁后点一个有多张差分的格子，一直点到返回列表。
+- **`Show` 同一 screen 换参数不会重置 `default` 变量**：从 CG A 打开 viewer 再点 CG B 时，`default frame = 0` 还是上次的值，画面停在上次的帧。换内容要先 `Hide` 再 `Show`（必要时分两次交互），或每次用不同 screen tag；不要只改传入参数就指望状态归零。
 - **按钮事件里调用会交互的函数崩溃**：`renpy.movie_cutscene` / `renpy.pause` 等在按钮 `Function` 里调用会嵌套 `ui.interact` 报错。鉴赏里播影片用 `Replay("播放用 label", scope={…})` 进独立上下文；回想结束后恢复音乐用 `config.after_replay_callback`。
 - **每 20ms 轮询的 timer 让界面卡顿**：`Function(..., _update_screens=False)`，真有变化时再 `renpy.restart_interaction()`。
 - `config.context_callback`：进入新上下文（打开存读档 / 设置等菜单）时调用。原版「开菜单前先把定时演出结算掉」可以用它置标志，回到正文第一次轮询时一次落地；不要在回调里直接改画面（那是菜单上下文的场景表，回来就丢了），也不要在 screen 的 timer / `Function` 里起新交互（`renpy.pause`）。
@@ -157,6 +158,22 @@
 - `vpgrid` / `viewport` 的 `scrollbars "vertical"` 在没有 gui 样式的工程里，默认滚动条会占满整个宽度，内容区宽度为 0，界面一行都不显示：去掉 scrollbars，或自己给滚动条样式。
 - Screen Language 属性值里的条件表达式要加括号：`thumb (A if t else Null())`，不加括号 lint 报「if 不是 bar 的子语句」。
 - **自动图像扫描把文件名当修饰符**：几万个素材、名字带 `@` 时，在 `init -999` 设 `config.image_directories = []`（`define` 在 init 0 太晚），运行时按路径引用。
+
+### 鉴赏、标题、对话底栏、语音按钮
+
+- **全屏点击层没有可点击尺寸**：`button:` 只写 `xfill True / yfill True` 在部分嵌套结构里不会形成有效命中区，点击落到 say 的 dismiss。全屏层写 `xysize (宽, 高)`，并测中心、边缘、透明区。
+- **逐帧切换吞点击**：在 viewer 的 advance 函数里调用 `renpy.restart_interaction()` 会让后续点击被新交互吃掉。切帧只改状态变量，不要重启交互；只有打开/关闭 viewer 时才需要刷新。
+- **CG 差分不是一个封面**：一个缩略图可能对应一组差分。左键逐帧、最后一帧返回、右键返回；帧顺序按剧情首次出现顺序，不按文件名字母序。验收要连续点到最后一帧再点一次。
+- **缩略图颜色由 hover 控制**：原版常见「idle 灰度 / hover 彩色」，移开恢复灰度；`viewed` 只影响内容/解锁，不要因为看过就永久彩色。先做状态矩阵再写 screen。
+- **悬停光带是预渲染图**：不要用 text outline / 阴影模拟。用原版 `_over` / `_on` 图，确认 `_over` 与 `_on` 是否相同，避免把 hover 当 selected 常驻。
+- **标题可能有多张官方背景**：新档/全通/随机；Logo、角色名、副标题可能烤在背景里。每次进入标题重新选，不要在 screen 内写死；标题火焰/粒子是单独层。
+- **窗口关闭是独立退出入口**：`config.quit_action = Function(renpy.show_screen, "exit_confirm")`，否则点窗口 X 走 Ren'Py 默认确认框。标题、设置、游戏菜单的 Quit 也要统一到同一张确认框。
+- **Log 的喇叭不是「当前正在播放」**：历史条目要保存该句的 `voice.filename`，重播该条；不要在 history 回调里读 `renpy.music.get_playing("voice")`，history 追加时语音往往已经结束。
+- **voice 按钮不要绑定任意语音播放**：普通对话语音不应点亮 voice；只有手动重播才进入 active 状态，并记录重播文件；重播结束且未悬停时清除。用 periodic 回调检查文件是否还在播，而不是只看 `afm_enable` 之类的全局状态。
+- **auto 的 `afm_time == 0` 是无限等待**：自动速度拉到最大时若算出 0，auto 按钮会选中但正文永远不动。`afm_time` 要 clamp 到正数（如 `max(0.1, …)`），并测最左/最右两端。
+- **已读颜色不能硬编码**：自定义 say 屏时，正文颜色要由 `_say_color` 实际读取 `_say_read` / `seen_current(True)` 和用户的已读颜色设置；只把颜色写成常量，设置项不会生效。用全新 persistent 测「第一次灰、第二次红」，再测设置 OFF 恢复灰。`_seen_ever` 是 persistent 里的已读集合，清零发布时要一起清。
+- **底栏空白点击会推进对话**：在底栏区域放一个透明 NullAction 按钮拦截，避免点空白被 say dismiss；不要用 modal 整屏，否则文字区也点不动。
+- **按钮状态要成对**：`idle/hover/selected_idle/selected_hover` 都要给图；漏一个就会退回默认样式。不同按钮宽度通常不同，不要强行等距。
 
 ## 多语言与翻译
 
@@ -180,6 +197,14 @@
 - **桌面版启动就报 `No module named 'gui7'`**：工程是从 SDK 的 `gui/` 模板目录直接拷出来的，带着 `game/guisupport.rpy`——它的 `init 100` 块在非移动端从 `<SDK>/launcher/game` 导入 `gui7` 重新生成界面图。开发时 SDK 在旁边，一切正常；发行包里没有 launcher，桌面三平台启动即崩，安卓 / 网页（`renpy.mobile`）不受影响，所以只测手机和网页发现不了。只保留里面的 `gui.scale` 定义。**发布前至少把打出来的桌面包真的启动一次。**
 - **开发用的 `.rpy` 排除了，`.rpyc` 还在包里**：`build.classify("game/**.rpy", None)` 只排除源码。冒烟 / demo 文件（`zz_*.rpy`）要连 `.rpyc` 一起排除（`"game/zz_*.rpy*"`），否则发行版里设一个环境变量就能触发冒烟流程。规则先匹配先生效，写在通用规则前面。
 
+### 干净发布 / 清零
+
+- **先确认真实 persistent 路径**：Ren'Py 用 `config.save_directory`（Windows 通常是 `%APPDATA%\RenPy\<name>`），打包目录里的 `game/saves` 可能只是工程残留，不一定是运行时实际读写的位置。清零/验证必须对真实路径操作。
+- **一次性重置要带新 marker**：`settings_initialized_v1`、`clean_package_v1` 这类标记只在旧 persistent 没有时执行一次；标记要在重置后 `renpy.save_persistent()`。不要复用旧 marker，否则老玩家永远不会触发新重置。
+- **全解锁迁移会抵消清零**：如果做过「首次启动自动全解锁」，清零发布必须移除或条件化；同时清 `unlock_all_content / unlock_base_content / unlock_cg / unlock_scene`、`seen_*`、`viewed_*`、`route_clear`、`_seen_ever`，否则鉴赏仍会显示内容。
+- **删旧包前先停进程**：Windows 上运行中的 exe 会锁 `.ogg` / `.ttc` / `.dll`；`Remove-Item` 会只删一半。先 `taskkill /PID <pid> /T /F`，确认没有目标游戏 / renpy 进程，再删目录/重建 zip。
+- **源码包、游戏包、压缩包分开**：源码包排除 `images/audio/movies/fonts`、`.rpyc`、`saves`、日志；游戏包排除旧 persistent；zip 用 ZIP64（>4GB）并逐项验证：有 exe、无 saves、无 log、无旧 persistent、重置代码在。
+
 ## 工具链
 
 - **`.rpyc` 头的 `script_version` 分不出 8.5 和 8.6**：8.5.2 与 8.6.2 的 `renpy.script_version` 都是 `5003000`，文件头都是 `RENPY RPC2`，pickle 里的 `version` 也是这个数。`game/cache/bytecode-312.rpyb` 只说明字节码是 Python 3.12 编的，8.5.2 同样是 3.12，也不能当版本。`config.version` 是作品自己的版本号。有的工程会放一个一行文本的 `game/version`（内容是 SDK 版本），有就当线索，没有也很常见。判定看源码有没有旧 SDK 不存在的 API。对照过两边源码，下面这些 8.6.2 有、8.5.2 没有：`register_shader(..., glsl=)`（8.5.2 的 `ShaderPart` 只接受 `vertex_<优先级>` / `fragment_<优先级>`，`glsl=` 会抛 `Keyword arguments to ShaderPart must be of the form {vertex,fragment}_{priority}`）、`renpy.start_predict_shader`、`renpy.python.compile_cache`、`renpy.game.interface.prediction_task`、`config.preload_threads` / `config.preload_thread_autocap`、`config.gl_program_cache`、`config.font_memory_buffer_size`、`renpy.persistent.pending_save`。`renpy.astsupport.hash64` 在 8.5.2 里就有，不能拿来当 8.6 的证据。不可信的工程不要 `pickle.loads` `.rpyc`，版本只读文件头和源码。要换 SDK 就另下一份，对官网 `checksums.txt` 的 SHA-256 再解压，web 支持包放进同一目录，不要改正在用于已发布作品的那一份。
@@ -194,3 +219,4 @@
 - **对图层做 blur 时透明区域出灰色棋盘格**：`show layer master at Transform(blur=…)` 时，画面上没被任何图盖住的透明区（例如加左右黑边的 4:3 CG 两侧）会被渲染成不透明的灰色棋盘格。有黑边的图下面先 `scene black` 垫一层不透明底。
 - **`config.skipping = "fast"` 不执行台词**：它直接跳到下一个选项，爬行器用它会「0 句、0 报错」地假通过。全剧本爬行用 `config.skipping = True`，并统计每个场景实际执行了几句。
 - **菜单里的 `Jump` 留在菜单上下文**：从游戏菜单（ShowMenu 打开）里跳到剧情 label，要用 `renpy.jump_out_of_context(label)`；直接 `Jump` 会让剧情在菜单的上下文里继续跑。
+- **别用 shell stdin 传中文源码**：PowerShell / 管道会把中文写成 `?`；用编辑器的 UTF-8 写文件，或先写 UTF-8 临时文件再让 Python 读取拼接。
