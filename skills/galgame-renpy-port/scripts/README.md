@@ -8,7 +8,7 @@
 | | `gl_run.py`、`noop_editor.edit.py` | 离屏 GL 冒烟启动器（Windows）：窗口放屏幕外、不抢焦点、哑音频，`KEY=VAL` 作为环境变量传给游戏；需设置 `RENPY_SDK`。返回码 0 正常 / 124 超时 / 2 新 traceback / 1 `SMOKE-FAIL` / 3 进程非 0；`noop_editor.edit.py` 防止出错时在桌面弹记事本（自动设置） |
 | | `match_glyph.py` | 字体识别 / 校验：候选字体逐字在参考图（按钮图、字库图集、识字体网站的预览图）里找位置后打分，可模拟加粗 / 柔化；同款 0.97–0.99、不同款约 0.92（`--dump` 出叠图）；另需 numpy、scipy |
 | | `win_bg_probe.py` | 在后台运行原版 exe 截图：窗口挪到屏幕外、PostMessage 输入、PrintWindow 截图，`--vsize` 按虚拟分辨率换算点击坐标 |
-| | `ui_state_probe.py` | JSON 状态脚本驱动原版 / Ren'Py 窗口：`move` / `click` / `rightclick` / `key` 加 `wait_ms`，每步自动截图；按 `--vsize` 换算坐标。默认后台 PostMessage，标题 / 菜单不响应时用 `--real-mouse --onscreen`。用于 hover、选中、翻页、最后一帧等状态矩阵截图 |
+| | `ui_state_probe.py` | JSON 状态脚本驱动原版 / Ren'Py 窗口：`move` / `click` / `rightclick` / `key` 加 `wait_ms`，每步自动截图；按 `--vsize` 换算坐标。默认后台 PostMessage；后台鼠标无效时先试键盘导航，仍不行就停下报告。`--real-mouse --onscreen` 仅限用户在场并明确同意时使用。用于 hover、选中、翻页、最后一帧等状态矩阵截图 |
 | `kirikiri/` | `psb.py` | PSB / MDF 读取（KAGEX `.scn`、`.psb`、`.pimg`）→ Python 对象 |
 | | `krtext.py` | krkr 文本混淆（`FE FE 00/01/02`）解码；`--tree src dst` 整个目录转 UTF-8 |
 | | `convert_func.py` | KAGEnvironment 界面：`<界面>_<语言>.pimg` 图层 json + `_func/*.func` → 控件表 json（模板复制、单选组、条件绑定）；输入路径和界面清单在文件头常量里改 |

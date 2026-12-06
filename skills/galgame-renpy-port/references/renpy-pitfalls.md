@@ -145,20 +145,6 @@
 - **触屏 / 安卓上自制快捷栏点不到**：SDK 模板 `screens.rpy` 里有一份 `variant "touch"` 的 `screen quick_menu`（英文 Back / Skip / Auto / Menu），只在触屏变体生效，桌面上看不到，会盖在自制按钮条上。用自制快捷栏时把模板的这一块删掉，并在触屏变体下截一张图确认。
 - **手机上游戏中回不了标题**：「返回标题 / 结束」只挂在 Esc / 右键打开的系统菜单上时，安卓上没有入口——返回键发的是 `K_AC_BACK`，默认绑的是回滚。原版没有对应按钮时，加一个只在触屏变体显示、不抢眼的「菜单」按钮打开同一个系统菜单。点击即换下一张的全屏查看器（CG 差分）同理，要有触屏下的返回控件，不能要求点完全部差分。
 
-### 履历、选项、滚动
-
-- **跳到某条履历**：用 `HistoryEntry.rollback_identifier`（Rollback 记录自身的 id），不是 `record.context.identifier`。
-- **`config.history_callbacks`** 在 `history.append` 之前调用；且每句会先加一条 `kind="current"` 的临时条目，改条目只在 `kind != "current"` 时做。
-- `config.history_length` 默认是 None（新工程模板里那行被注释），历史记录和任何依赖 `_history_list` 的功能（小说模式累积显示）都是空的。
-- 「回到上一个选项」：在选项界面 `on "show"` 时登记当前回滚 identifier，不要在选项前一条语句登记（会退过头）；用前查 `renpy.get_identifier_checkpoints()` 确认还能回退。
-- **选项显示出 `{#…}`**：生成器给选项加了区分翻译的 `{#id}` 标签后又把整串做了花括号转义（`{{#id}`），Ren'Py 就当普通文字显示。只转义正文，标签原样拼在后面；翻译表的 `old` 也要和剧本里完全一致。
-- 无 caption 的 `menu` 不画对话框，窗内菜单（存档 / 读档等）跟着消失，鼠标用户在选项处没法存档。`config.choice_empty_window = extend` 看似能解决，但有副作用：extend 会重加履历最后一条并按 voice_sustain 挂上旧语音、触发 character 回调、框里是说那句时的语言。更稳的做法：自定义 `choice_empty_window` 函数，把 say 屏幕包成临时屏幕显示上一句（按翻译 ID 取当前语言原文），不碰履历和语音。
-- 带条件的选项（如「H 选项固定」）：原作常在**可选项只剩一个时不显示、直接执行**，一个都没有时继续走后续分支。生成时先算可选项列表再决定出不出 `menu`，否则会出现只有一个按钮的选项框。
-- **viewport 滚不动**：viewport 里放了和它同高的 `fixed`（滚动范围 = 子件高度 − 自身高度 = 0）。要「短内容贴底、长内容可滚」用 `frame: background None; padding (0,0); yminimum H` 包 `vbox: yalign 1.0`。
-- `vpgrid` / `viewport` 的 `scrollbars "vertical"` 在没有 gui 样式的工程里，默认滚动条会占满整个宽度，内容区宽度为 0，界面一行都不显示：去掉 scrollbars，或自己给滚动条样式。
-- Screen Language 属性值里的条件表达式要加括号：`thumb (A if t else Null())`，不加括号 lint 报「if 不是 bar 的子语句」。
-- **自动图像扫描把文件名当修饰符**：几万个素材、名字带 `@` 时，在 `init -999` 设 `config.image_directories = []`（`define` 在 init 0 太晚），运行时按路径引用。
-
 ### 鉴赏、标题、对话底栏、语音按钮
 
 - **全屏点击层没有可点击尺寸**：`button:` 只写 `xfill True / yfill True` 在部分嵌套结构里不会形成有效命中区，点击落到 say 的 dismiss。全屏层写 `xysize (宽, 高)`，并测中心、边缘、透明区。
@@ -174,6 +160,21 @@
 - **已读颜色不能硬编码**：自定义 say 屏时，正文颜色要由 `_say_color` 实际读取 `_say_read` / `seen_current(True)` 和用户的已读颜色设置；只把颜色写成常量，设置项不会生效。用全新 persistent 测「第一次灰、第二次红」，再测设置 OFF 恢复灰。`_seen_ever` 是 persistent 里的已读集合，清零发布时要一起清。
 - **底栏空白点击会推进对话**：在底栏区域放一个透明 NullAction 按钮拦截，避免点空白被 say dismiss；不要用 modal 整屏，否则文字区也点不动。
 - **按钮状态要成对**：`idle/hover/selected_idle/selected_hover` 都要给图；漏一个就会退回默认样式。不同按钮宽度通常不同，不要强行等距。
+
+### 履历、选项、滚动
+
+- **跳到某条履历**：用 `HistoryEntry.rollback_identifier`（Rollback 记录自身的 id），不是 `record.context.identifier`。
+- **`config.history_callbacks`** 在 `history.append` 之前调用；且每句会先加一条 `kind="current"` 的临时条目，改条目只在 `kind != "current"` 时做。
+- `config.history_length` 默认是 None（新工程模板里那行被注释），历史记录和任何依赖 `_history_list` 的功能（小说模式累积显示）都是空的。
+- 「回到上一个选项」：在选项界面 `on "show"` 时登记当前回滚 identifier，不要在选项前一条语句登记（会退过头）；用前查 `renpy.get_identifier_checkpoints()` 确认还能回退。
+- 「上一个选项 / 上一场景」：在选项出现和场景开始时记下 `renpy.game.log.current.identifier`，用 `RollbackToIdentifier` 回去；流程图跳转后清掉这些记录并 `renpy.block_rollback()`。
+- **选项显示出 `{#…}`**：生成器给选项加了区分翻译的 `{#id}` 标签后又把整串做了花括号转义（`{{#id}`），Ren'Py 就当普通文字显示。只转义正文，标签原样拼在后面；翻译表的 `old` 也要和剧本里完全一致。
+- 无 caption 的 `menu` 不画对话框，窗内菜单（存档 / 读档等）跟着消失，鼠标用户在选项处没法存档。`config.choice_empty_window = extend` 看似能解决，但有副作用：extend 会重加履历最后一条并按 voice_sustain 挂上旧语音、触发 character 回调、框里是说那句时的语言。更稳的做法：自定义 `choice_empty_window` 函数，把 say 屏幕包成临时屏幕显示上一句（按翻译 ID 取当前语言原文），不碰履历和语音。
+- 带条件的选项（如「H 选项固定」）：原作常在**可选项只剩一个时不显示、直接执行**，一个都没有时继续走后续分支。生成时先算可选项列表再决定出不出 `menu`，否则会出现只有一个按钮的选项框。
+- **viewport 滚不动**：viewport 里放了和它同高的 `fixed`（滚动范围 = 子件高度 − 自身高度 = 0）。要「短内容贴底、长内容可滚」用 `frame: background None; padding (0,0); yminimum H` 包 `vbox: yalign 1.0`。
+- `vpgrid` / `viewport` 的 `scrollbars "vertical"` 在没有 gui 样式的工程里，默认滚动条会占满整个宽度，内容区宽度为 0，界面一行都不显示：去掉 scrollbars，或自己给滚动条样式。
+- Screen Language 属性值里的条件表达式要加括号：`thumb (A if t else Null())`，不加括号 lint 报「if 不是 bar 的子语句」。
+- **自动图像扫描把文件名当修饰符**：几万个素材、名字带 `@` 时，在 `init -999` 设 `config.image_directories = []`（`define` 在 init 0 太晚），运行时按路径引用。
 
 ## 多语言与翻译
 
@@ -199,11 +200,7 @@
 
 ### 干净发布 / 清零
 
-- **先确认真实 persistent 路径**：Ren'Py 用 `config.save_directory`（Windows 通常是 `%APPDATA%\RenPy\<name>`），打包目录里的 `game/saves` 可能只是工程残留，不一定是运行时实际读写的位置。清零/验证必须对真实路径操作。
-- **一次性重置要带新 marker**：`settings_initialized_v1`、`clean_package_v1` 这类标记只在旧 persistent 没有时执行一次；标记要在重置后 `renpy.save_persistent()`。不要复用旧 marker，否则老玩家永远不会触发新重置。
-- **全解锁迁移会抵消清零**：如果做过「首次启动自动全解锁」，清零发布必须移除或条件化；同时清 `unlock_all_content / unlock_base_content / unlock_cg / unlock_scene`、`seen_*`、`viewed_*`、`route_clear`、`_seen_ever`，否则鉴赏仍会显示内容。
-- **删旧包前先停进程**：Windows 上运行中的 exe 会锁 `.ogg` / `.ttc` / `.dll`；`Remove-Item` 会只删一半。先 `taskkill /PID <pid> /T /F`，确认没有目标游戏 / renpy 进程，再删目录/重建 zip。
-- **源码包、游戏包、压缩包分开**：源码包排除 `images/audio/movies/fonts`、`.rpyc`、`saves`、日志；游戏包排除旧 persistent；zip 用 ZIP64（>4GB）并逐项验证：有 exe、无 saves、无 log、无旧 persistent、重置代码在。
+- 真实 persistent 路径、一次性 reset marker、全解锁迁移、旧包进程锁和 ZIP64 的完整流程见 [packaging-desktop.md](packaging-desktop.md)。
 
 ## 工具链
 

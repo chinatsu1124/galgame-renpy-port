@@ -2,8 +2,10 @@
 
 Runs a JSON step plan against a game window and saves one PNG per step.
 Default mode keeps the window off-screen, uses PostMessage and PrintWindow
-(no focus steal, no cursor movement).  Some title/menu screens ignore posted
-mouse messages; use --real-mouse --onscreen for those runs.
+(no focus steal, no cursor movement).  If posted mouse input is ignored, try
+keyboard navigation first; otherwise stop and let the user schedule a run.
+--real-mouse is only for a user-present, explicitly approved session: it
+calls SetForegroundWindow and mouse_event, stealing focus and moving the cursor.
 
 Plan format::
 
@@ -23,12 +25,13 @@ Usage::
 
     python ui_state_probe.py --exe game.exe --out probe --plan states.json
     python ui_state_probe.py --project <renpy-project> --renpy-sdk <sdk> \
-        --out probe --plan states.json --real-mouse --onscreen
+        --out probe --plan states.json --onscreen
 
 Windows only.  Coordinates are in --vsize space and are scaled to the real
 client size (DPI/window scaling safe).  Snapshots capture the client area only.
 If captures are black (some GL games stop rendering when fully off-screen),
-rerun with --onscreen; add --real-mouse for menus that ignore PostMessage.
+rerun with --onscreen.  --real-mouse is only for a user-present, explicitly
+approved session; it steals focus and moves the cursor.
 """
 from __future__ import annotations
 
@@ -305,7 +308,7 @@ def main() -> int:
     ap.add_argument("--vsize", default="", help="override plan vsize, e.g. 1280x960")
     ap.add_argument("--onscreen", action="store_true", help="do not move the window off-screen")
     ap.add_argument("--real-mouse", action="store_true",
-                    help="use the real cursor (requires --onscreen); for menus that ignore PostMessage")
+                    help="use the real cursor (requires --onscreen); steals focus and moves the cursor, only with the user present and explicitly agreeing")
     ap.add_argument("--keep-alive", action="store_true")
     a = ap.parse_args()
     if a.real_mouse and not a.onscreen:

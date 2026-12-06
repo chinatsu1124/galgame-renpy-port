@@ -100,7 +100,7 @@
 验收方法：
 
 - 用原生分辨率截图（原版和移植版都归一化到同一虚拟分辨率），先比矩形/基线，再比颜色/字体。
-- 用 `scripts/common/ui_state_probe.py` 把「移动 / 点击 / 右键 / 按键 / 等待 / 截图」写成 JSON 计划批量跑；默认后台 PostMessage，标题/菜单不吃这套输入时加 `--real-mouse --onscreen`。
+- 用 `scripts/common/ui_state_probe.py` 把「移动 / 点击 / 右键 / 按键 / 等待 / 截图」写成 JSON 计划批量跑；默认后台 PostMessage。后台鼠标无效时先试键盘导航；仍不行就停下来报告，由用户安排时间，不要自行切换真鼠标。`--real-mouse` 仅限用户在场并明确同意时使用。
 - 每个按钮点中心、边缘和透明区，确认都有正确 action，且不会穿透到 say 的点击推进。
 - hover 截图后移开鼠标再截一次，确认没有「悬停态常驻」。
 - 长功能（auto/skip/voice）要分别截「开启前 / 开启中 / 关闭后」。
@@ -125,18 +125,12 @@
 
 ### 7.4 多音轨语音 / 音频
 
-- 普通对话：每句 voice 文件存在；下一句会停上一句；Log 里重播的是该条历史记录的语音。
-- H 层：按 ops 顺序播放 `play / stop / stop_all`；只有 layer-only 语音的句子也要有声；`stop` 不 seek 回开头，再次播放能接上；BGM 在 H 语音期间 duck，停止后恢复原音量/循环位置。
-- 多人同时说话：预混主文件只播一次，没有多个通道互相抢占；记录主文件 ← 来源列表。
-- 系统语音（菜单 / 存读档 / 标题）走独立通道，不切断剧情 voice。
-- 选一段同时含 play、stop、stop_all、duck 的 H 场景，完整听一遍，并在播放中存读档一次，确认恢复后通道状态正确。
+- 通道语义和生成规则见 [engine-yuris.md](engine-yuris.md)「多音轨语音（H 场景）」。
+- 验收至少确认：普通 voice 与 H 层互不抢占；layer-only 句子有声；`stop` 不 seek 回开头；BGM duck/恢复；播放中存读档后通道状态正确。
 
 ### 7.5 干净包 / 压缩包
 
-- 先备份真实 persistent/save 目录，再做清零测试；测完恢复，或使用临时 `config.savedir`。
-- 清零后：鉴赏室全部 `No image`；所有 `seen_* / viewed_* / unlock_* / route_clear / _seen_ever` 为空；设置回到默认。
-- 打 zip 前先停游戏进程；检查 zip 内有 exe、无 `game/saves`、无 `log.txt`、无旧 persistent、包含重置代码。
-- 源码包与游戏包分开验证：源码包应无图片/音频/影片/字体、无 `.rpyc`、无存档；游戏包应有完整媒体。
+- 按 [packaging-desktop.md](packaging-desktop.md) 检查：清零后鉴赏全 `No image`、无 `seen_* / viewed_* / unlock_*`，zip 内无 `game/saves`、`log.txt`、旧 persistent。
 
 ### 7.6 子 agent 的 UI 取证
 

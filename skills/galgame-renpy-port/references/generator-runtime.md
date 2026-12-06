@@ -80,16 +80,8 @@
 
 ### 多音轨语音
 
-- 普通台词语音和 H 层语音分开：
-  - 普通 voice 用 Ren'Py `voice` / `$ voice("...")`；
-  - H 层用 ops 数组（play/stop/stop_all + 淡出），每句保留 ops 顺序。
-- 生成器要输出 layer-only 行的覆盖清单；这些行没有普通 voice，不能漏。
-- 多角色同时说话时，若原版预混为一个文件，清单要记录「主文件 ← 来源列表」，运行时只播主文件。
-- 生成后跑三类校验：
-  1. 普通 voice 文件存在、路径大小写正确；
-  2. H 层文件存在、layer-only 全覆盖；
-  3. 每章 ops 顺序/数量与源数据一致。
-- BGM duck/恢复、循环点、系统语音通道要从原版语义生成，不要用全局 volume 临时改。
+- 普通 voice、H 层 ops、layer-only、预混主文件和 BGM duck 的语义见 [engine-yuris.md](engine-yuris.md)「多音轨语音（H 场景）」。
+- 生成器至少输出：layer-only 覆盖清单、主文件 ← 来源列表、每章 ops 顺序；生成后按这三类校验。
 
 ### 设置 / 运行时参数
 
