@@ -19,7 +19,7 @@ description: 把 Galgame / 视觉小说从原引擎（YU-RIS / YSTB / YCG / YPF�
 5. **默认不运行原版 exe**：能静态解包就静态解包。确实需要运行（运行时解密、对照截图）时，先确认许可，并且只在后台跑。
 6. **会改用户偏好的冒烟要还原**：先深拷贝 `_preferences`，结束时写回；存档用临时档位，测完删掉。
 7. **验收标准是肉眼看不出差别**：和原版并排看一致即可，不追求逐像素一致，也不为肉眼看不出的差异花时间。
-8. **交付前自己先验收**：给人看之前按 [references/acceptance.md](references/acceptance.md) 把成品从头点一遍（真实启动到标题、每个按钮、每个界面能退出、存读档往返、鉴赏点到底），修完问题后重走。让别的模型审代码不能代替把成品跑起来。没验证的项如实写「没验证」。
+8. **交付前自己先验收**：给人看之前按 [references/acceptance.md](references/acceptance.md) 把成品从头点一遍（真实启动到标题、每个按钮、每个界面能退出、存读档往返、鉴赏点到底），修完问题后重走。让别的模型审代码不能代替把成品跑起来。没验证的项如实写「没验证」。第一步先跑自检 `python3 scripts/selfcheck/selfcheck.py <工程>`（静态检查，给了 SDK 可加 `--lint --smoke`），有失败项先修完再往下走。
 9. **能用原生语句就用原生语句**：立绘、背景、CG 的显示生成 `show` / `scene` / `with`（多层立绘用 `layeredimage`），只把原生表达不了的部分（按语音时间点换表情、原引擎特有的滤镜）交给运行时函数。整部剧本都是 `$ 运行时函数({...})` 等于在 Ren'Py 里解释原引擎的指令流：图像预测、lint、读档重建全都要自己补（见 [references/generator-runtime.md](references/generator-runtime.md)「原生语句还是运行时调用」）。
 
 ## 推荐施工顺序（UI / 画面优先）
@@ -116,7 +116,9 @@ Ren'Py 本身的坑集中在 [references/renpy-pitfalls.md](references/renpy-pit
 
 按成本从低到高：Ren'Py lint（Windows 上用 SDK 自带 python 跑 `renpy.py <工程> lint`，`renpy.exe lint` 不输出任何内容）→ 离屏 GL 冒烟（`scripts/common/gl_run.py`）→ 全剧本爬行（快进跑遍每个 label，只看异常）→ 存读档往返 → UI 状态矩阵（`scripts/common/ui_state_probe.py`）→ 指定句子截图和原版并排对照。详见 [references/verification.md](references/verification.md)。
 
-交付前的「从头点一遍」先用 `scripts/renpy_accept/` 自动化：验收爬行器（桌面 + 触屏，真实输入）和闸门（lint → 静态检查 → 爬行 → 断言冒烟，通过时记内容哈希，发布脚本据此拒绝改过没重验的成品）。爬行器 PASS 不等于验收表走完，原版功能清单仍要逐项对。
+交付或投稿前先跑 `scripts/selfcheck/selfcheck.py <工程>`：Ren'Py 8.5 / 8.6 工程的通用静态检查（按钮内边距、ATL 闭包、网页视频采样、按需下载规则、开发文件进包、.rpy 与 .rpyc 一致、素材缺失、包卫生等）+ 可选 lint 与冒烟，TyranoScript 工程的轻量检查，旧版 Ren'Py 只提示升级；出 markdown + json 报告，失败带文件:行号和修法，有失败时退出码非 0。
+
+交付前的「从头点一遍」再用 `scripts/renpy_accept/` 自动化：验收爬行器（桌面 + 触屏，真实输入）和闸门（lint → 静态检查 → 爬行 → 断言冒烟，通过时记内容哈希，发布脚本据此拒绝改过没重验的成品）。爬行器 PASS 不等于验收表走完，原版功能清单仍要逐项对。
 
 ## 阶段 8：打包发布
 
