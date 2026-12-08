@@ -25,6 +25,7 @@
 | `renpy_predict/` | `port_predict.rpy`、`example_predict.rpy` | 给 `$ 运行时函数(...)` 驱动的剧本补图像预测（含回想的嵌套上下文、网页端下载完成即解码）；每作只写一个 resolver。实测剧情图 miss 降到 0–3、网页先糊后清 64/64 → 2/64。见目录里的 README |
 | `renpy_accept/` | `zz_port_accept.rpy`、`port_accept_impl.py`、`install_accept.py`、`contact_sheet.py` | 通用验收爬行器：真实启动、真实输入把每个界面点一遍（桌面 / 触屏），找出「没有标题」「点了没反应」「触屏退不出」「抛异常」「回标题 BGM 不对」，API + 界面存读档往返；存档目录隔离、不碰用户档；截图拼总览图 |
 | | `port_gate.py` | 交付 / 发布闸门：lint → 项目静态检查 → 爬行（桌面 + 触屏）→ 断言冒烟，通过时记内容哈希（`gate_ok.json`），发布脚本用 `--verify` 拒绝改过没重验的成品。见目录里的 README（含反向测试） |
+| `selfcheck/` | `selfcheck.py`、`test_selfcheck.py` | 交付 / 投稿前自检，一条命令：Ren'Py 8.5 / 8.6 工程的通用静态检查（版本、.rpy 与 .rpyc 一致、存档目录、按钮内边距、默认进度条、ATL 闭包、网页视频 nearest、guisupport、开发文件进包、keymap、函数名覆盖、履历长度、菜单切换音效、触屏退出、call from、.rpa、素材缺失、按需下载规则、图标、需人工审查的代码、包卫生）+ 可选 `--sdk … --lint --smoke`（在临时副本上跑，不改工程）；TyranoScript 工程的轻量检查；旧版 Ren'Py 只提示升级。输出 `selfcheck.md` + `selfcheck.json`，退出码 0 全过 / 1 有失败 / 2 用法错误 / 3 旧版。只用标准库；`python3 test_selfcheck.py` 跑自带测试 |
 | `renpy_android/` | `android_packs.py`、`android_dl.py`、`android_dl.rpy` | 超过 4 GB 的作品：小 APK + 首次启动在游戏里下载 RPA 素材包（确定性打包、断点续传、校验、多镜像），见目录里的 README |
 | `renpy_web/` | `patch_web_cache.py` | 替换 Ren'Py 网页版的 service worker：初始包和按需下载的素材存进 Cache Storage，条件请求确认 |
 | | `patch_web_index_ios.py` | 网页版 index.html 的 iOS 修正：主屏幕布局、不透明图标、短名、转屏比例；外壳提示按浏览器语言显示 |
