@@ -7,7 +7,7 @@
 | `common/` | `make_icons.py`、`check_icons.py` | 各平台图标：生成（主视觉方形裁切 + logo 放安全区；`--fill-missing` 只补缺的）与发布前检查（齐全、不是 Ren'Py 默认图、web-icon 正方形且 ≥512，可查 APK） |
 | | `gl_run.py`、`noop_editor.edit.py` | 离屏 GL 冒烟启动器（Windows）：窗口放屏幕外、不抢焦点、哑音频，`KEY=VAL` 作为环境变量传给游戏；需设置 `RENPY_SDK`。返回码 0 正常 / 124 超时 / 2 新 traceback / 1 `SMOKE-FAIL` / 3 进程非 0；`noop_editor.edit.py` 防止出错时在桌面弹记事本（自动设置） |
 | | `match_glyph.py` | 字体识别 / 校验：候选字体逐字在参考图（按钮图、字库图集、识字体网站的预览图）里找位置后打分，可模拟加粗 / 柔化；同款 0.97–0.99、不同款约 0.92（`--dump` 出叠图）；另需 numpy、scipy |
-| | `win_bg_probe.py` | 在后台运行原版 exe 截图：窗口挪到屏幕外、PostMessage 输入、PrintWindow 截图，`--vsize` 按虚拟分辨率换算点击坐标 |
+| | `win_bg_probe.py` | 在后台运行原版 exe 截图：窗口挪到屏幕外、PostMessage 输入、PrintWindow 截图，`--vsize` 按虚拟分辨率换算点击坐标；后台鼠标 / 滚轮消息常被忽略而键盘消息有效，窗口被完全遮挡时 PrintWindow 不再刷新（见 verification 5c） |
 | | `ui_state_probe.py` | JSON 状态脚本驱动原版 / Ren'Py 窗口：`move` / `click` / `rightclick` / `key` 加 `wait_ms`，每步自动截图；按 `--vsize` 换算坐标。默认后台 PostMessage；后台鼠标无效时先试键盘导航，仍不行就停下报告。`--real-mouse --onscreen` 仅限用户在场并明确同意时使用。用于 hover、选中、翻页、最后一帧等状态矩阵截图 |
 | `kirikiri/` | `psb.py` | PSB / MDF 读取（KAGEX `.scn`、`.psb`、`.pimg`）→ Python 对象 |
 | | `krtext.py` | krkr 文本混淆（`FE FE 00/01/02`）解码；`--tree src dst` 整个目录转 UTF-8 |

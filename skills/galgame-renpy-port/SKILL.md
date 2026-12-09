@@ -114,7 +114,7 @@ Ren'Py 本身的坑集中在 [references/renpy-pitfalls.md](references/renpy-pit
 
 ## 阶段 7：验证（每次改动后）
 
-按成本从低到高：Ren'Py lint（Windows 上用 SDK 自带 python 跑 `renpy.py <工程> lint`，`renpy.exe lint` 不输出任何内容）→ 离屏 GL 冒烟（`scripts/common/gl_run.py`）→ 全剧本爬行（快进跑遍每个 label，只看异常）→ 存读档往返 → UI 状态矩阵（`scripts/common/ui_state_probe.py`）→ 指定句子截图和原版并排对照。详见 [references/verification.md](references/verification.md)。
+按成本从低到高：Ren'Py lint（Windows 上用 SDK 自带 python 跑 `renpy.py <工程> lint`，`renpy.exe lint` 不输出任何内容）→ 离屏 GL 冒烟（`scripts/common/gl_run.py`）→ 全剧本爬行（快进跑遍每个 label，只看异常）→ 存读档往返 → UI 状态矩阵（`scripts/common/ui_state_probe.py`）→ 指定句子截图和原版并排对照。详见 [references/verification.md](references/verification.md)。整页整状态地找「和原版差在哪」时分三层做（补齐原版证据 → 按画面分类排查并给并排图和测量值 → 强模型核实后才修，每项修复配先红后绿的断言），见同一文件 5c。
 
 交付或投稿前先跑 `scripts/selfcheck/selfcheck.py <工程>`：Ren'Py 8.5 / 8.6 工程的通用静态检查（按钮内边距、ATL 闭包、网页视频采样、按需下载规则、开发文件进包、.rpy 与 .rpyc 一致、素材缺失、包卫生等）+ 可选 lint 与冒烟，TyranoScript 工程的轻量检查，旧版 Ren'Py 只提示升级；出 markdown + json 报告，失败带文件:行号和修法，有失败时退出码非 0。
 
