@@ -20,9 +20,13 @@
 ## 文字
 
 - **文字整体放大后发糊**：`Transform(zoom)` / 层矩阵放大时按放大前的字号栅格化。高分辨率作品的界面字号和坐标按原生分辨率写，不要整页 zoom。
-- **字体行高差异**：同字号下思源黑体 JP（hhea 1.448em）比 SC（1.2em）行距大得多，日文模式要单独设行距。
+- **字体行高差异**：同字号下思源黑体 JP（hhea 1.448em）比 SC（1.2em）行距大得多，日文模式要单独设行距。想让换字体后的版面和原字体一致，见下一条。
+- **换正文字体（做成可切换项）后，行顶 / 行距 / 翻页图标 / 注音位置都漂，窗口一缩放漂得还不一样**：新字体的行盒（ascent + descent）比原字体高（例如 1.448 em 对 1.0 em），基线位置也不同；用 `line_spacing` 补是按像素补的，窗口缩放后就错位。做法：① 用 `config.ftfont_vertical_extent_scale["字体文件名"] = 原行盒 / 新行盒` 把行盒压回原字体的高度，行顶和行距在任何窗口尺寸下都和原字体一致；② 压完只剩基线不同，按「语言 × 窗口模式」做一张顶部补偿表（`ConditionSwitch` 或函数），每种组合实测基线，目标差 ≤ 1 px；翻页图标、注音的偏移跟着同一张表走，也要实测上下沿；③ 新字体缺字的语言用 `FontGroup` 回退；④ 对比图连行高一起校准，否则行距差会盖过字形差。映射表只放一处，每种语言一行（字体文件、行盒倍率、补偿）。
+- **换字体后折行和原版不同**：原字体有字距对（kerning）而新字体没有时，少数句子的折行会变（实测 0.4–0.9%）。不逐句改，做两个普查：全部台词按新字体排一遍，统计折行不同的比例；按页统计高度，确认「新增溢出屏幕的页数」为 0。原字体那一档必须逐像素不变：旧代码副本和新代码在同一页同一句上逐像素比（全部差值为 0 才算过），新字体档只和原字体档比位置。
+- **新字体里连续的破折号 `――` 连成一条线**：字体的 `ccmp`（字形组合）特性把相邻破折号合并了。样式里写 `font_features {"ccmp": False}` 关掉，对含破折号的句子截图确认。
 - **台词字体 / 字号不生效（字变方框）**：`Character` 会把 `say_dialogue` / `say_label` 样式套到 what / who 上，覆盖 screen 里给的样式。直接在 `init 990` 以后改这两个样式（`screens.rpy` 的 style 语句在 init 0 执行）。
 - **数据里的字符串显示出错 / 报 `SyntaxError`**：`text` 会把 `[...]` 当变量插值（如流程图标题 `[ CHAPTER 1-1 ]`）。显示来自数据的文字一律加 `substitute False`。
+- **`substitute False` 同时关掉了翻译**：需要翻译、又不能让 `[ ]` 被当插值的文字（数据里的标题、含方括号的界面字），先显式 `renpy.translate_string(s)`，再交给 `text … substitute False`；否则切到别的语言还是源语言。
 - **字体太大**：按全部剧本 + 界面字符串 + 常用标点用 fontTools 裁子集（思源黑体三种 37 MB → 6 MB）；改了文字要重裁。
 - 描边 + 阴影：`outlines [(1, "#00000050", 1, 2), (1, "#000000", 0, 0)]` = 1px 描边 + 偏移 (1,2) 的半透明阴影。
 - **带描边的文字整体右下偏移**：Ren'Py 给描边留边距，文字向右下移「最大描边宽度」。要和原版逐像素对位时，样式里 `xoffset` / `yoffset` 设成负的最大描边宽度。
@@ -95,6 +99,8 @@
 - **`default` 变量当跨上下文交接值不可靠**：开新游戏时会重新赋默认值。从标题菜单把参数交给 `Start("label")` 用不带 `default` 的 store 属性。
 - **store 里的 `dict` 是 RevertableDict**：`init python` 里用 `json.load` 读进来的普通 dict，`isinstance(x, dict)` 为 **False**（`list` / `set` 同理）。拿它过滤界面控件表，整页控件会**静默不画**（不报错、lint 也查不出）；试听表这类分支也会走错。判断用 `hasattr(x, "get")` 或 `collections.abc.Mapping`。设置页「只有底图、按钮全没了」先查这个。
 - `config.quicksave_slots` 缺省 10（公共脚本 init -1500 设的），原版是别的槽数时在 options 里 `define` 覆盖；最新快存总在 `quick-1`，「快读可用」查 `renpy.can_load("quick-1")`。
+- **在游戏菜单里存档，存档元数据里的「当前场景」是引擎自带的菜单脚本**：存档发生在菜单上下文里，`renpy.get_filename_line()` 取到的是 SDK 的菜单脚本名，不是剧情文件，于是所有从菜单存的档路线标签 / 标题行都一样（或为空）。做法：在每个场景入口（`config.label_callbacks` 里判断场景 label）把当前场景名写进一个 `default` 变量，存档回调（`config.save_json_callbacks`）读它；或者直接取基础上下文 `renpy.game.contexts[0].current`。旧档不改写：读档页按需从存档 zip 里的回滚日志（`log`）取最后一个场景上下文的节点名恢复，按（槽位, 修改时间）缓存，日志读不出（坏档 / 截断）就只是不显示这两行，不要崩。验收：从菜单存档，json 里的场景名是剧情场景；用旧版本做的档在新版本读档页也显示对。
+- **存档缩略图发糊、带着菜单模糊层或界面文字**：`take_screenshot` 截的是上一帧画面树的**全部图层**（包括菜单的模糊层、`screens` 层上的界面），从菜单里存档时缩略图里就有这些。做法：用模块级函数包住 `renpy.display.core.Interface.take_screenshot`，只渲染 `master` 层，缩略图就是干净的场景图（原版缩略图是干净场景图时这样做）；缩略图尺寸（`config.thumbnail_width / thumbnail_height`）够用即可，PNG 体积随面积线性涨，网页 / 安卓的存档体积会跟着涨。旧档里已存的小缩略图不会变，只有重新存档才清楚。改完走一遍存读档往返，并看「开对话框 → 取消 → 存档」的那条（见下面 Sync 一节）。
 - **变量名和函数 / 运行时对象重名**：`default 名字 = …` 和同名函数会互相覆盖（`default ll_voeff = {}` 让 `ll_voeff(...)` 变成「dict 不可调用」），还会让存档 pickle 失败（「not the same object as store.xxx」）；`define 名字 = Character(...)` 会覆盖同名的运行时对象。存档变量、函数、说话人各用各的前缀；加完界面状态变量一定跑一遍存读档往返冒烟，它能当场抓到。
 - **`default` 与 `define`**：会变的状态一律 `default`（进存档、可回滚）；`define` 的是常量，不进存档，也不要改它的字段 / 元素。`init python` 里直接赋的全局变量会漏进下一局新游戏。
 - **读档后做数据迁移要挡住回滚**：`label after_load` / `config.after_load_callbacks` 里改了存档数据，结尾调 `renpy.block_rollback()`，否则玩家一回滚迁移就被撤销。
@@ -153,6 +159,8 @@
 - **点了画面不变、也关不掉（屏幕参数被打回）**：屏幕的**参数**每次求值都会从 `_kwargs` 重新套用（`renpy/sl2/slast.py` `SLScreen.__call__`），所以 `SetScreenVariable("idx", n)` 改参数名只生效到下一次重绘，又被打回初值。典型受害者：全屏 CG 查看器「点一下看下一张差分，最后一张再点关闭」，结果永远停在第一张，触屏没有右键就出不去。可变状态必须是 `default`：`screen viewer(imgs, idx0=0):` + `default idx = idx0`，调用方传 `idx0=`。被 `use` 的子屏改父屏变量不受影响。验收时用真实点击点到最后一张并确认能关闭，只截第一张图发现不了。
 - **确认框半中半英**：`FileLoad` / `FileSave` / `FileDelete` / `MainMenu` / `Quit` 的确认文案来自 `layout.LOADING` / `OVERWRITE_SAVE` / `DELETE_SAVE` / `MAIN_MENU` / `QUIT`（英文常量）。自定义 `confirm` 屏如果只把按钮换成原版贴图或文字，提示句仍是 "Loading will lose unsaved progress…"。在 `confirm` 屏里按 `message` 是否等于这些常量，换成原版自己的文案（原版字串表里通常都有「读档 / 覆盖 / 删除 / 回标题 / 退出」五条），没有原版文案的再走 tl 翻译。
 - **screen 里的 lambda 读不到 screen 变量**：screen 作用域不是闭包，`lambda: fpage == p` 调用时报 NameError。要么用默认参数固化，要么写 `Action` 子类在 `__call__` / `get_selected` 里用 `renpy.current_screen().scope`。
+- **`default True`（`default_focus`）设了，鼠标点开界面后首项没有焦点光效**：SDK 只在「最近一次输入不是鼠标」时（`input_event_time > mouse_event_time + 0.1`）才套默认焦点。键盘 / 手柄进入的界面有，鼠标点进来的没有。原版如果鼠标不碰任何控件时也有一个高亮的当前项（存档页首行、菜单首项、确认框的默认按钮），桌面端要主动 `renpy.set_focus(screen, id)`：不能放 `on "show"`（控件还没建好），用一个 0.05 秒的 `timer` 调。触屏变体把它做成空操作，避免误触。验收要用鼠标点开和键盘开页各测一次，并且测量「有焦点 / 没焦点」的亮度差，不要只看函数调用了。
+- **`renpy.get_widget(screen, id)` 取不到想要的那个**：同一个 id 在屏幕里出现多次（例如 NVL 每个条目的文字控件都叫 `what`）时只返回最后一个。断言 / 探针改成遍历屏幕里所有 `Text` 控件。
 - **页签按钮一直显示「选中」**：`ShowMenu("同一个 screen", 参数)` 的 `get_selected` 只看那个 screen 是否在显示。不想要选中态时包成 `Function(renpy.run, ShowMenu(...))`。
 - **CG 鉴赏切差分时报 `unexpected keyword argument '_transition'`**：`Show` / `Hide` 的转场参数叫 `transition`，`ShowMenu` 的才叫 `_transition`。给 `Show` 写 `_transition=` 会被当成界面参数传进 screen，lint 查不出来，要点到第二张才报错。写 `Show("cg_view", transition=Dissolve(…), ids=ids, k=k + 1)`。鉴赏冒烟要全解锁后点一个有多张差分的格子，一直点到返回列表。
 - **`Show` 同一 screen 换参数不会重置 `default` 变量**：从 CG A 打开 viewer 再点 CG B 时，`default frame = 0` 还是上次的值，画面停在上次的帧。换内容要先 `Hide` 再 `Show`（必要时分两次交互），或每次用不同 screen tag；不要只改传入参数就指望状态归零。
