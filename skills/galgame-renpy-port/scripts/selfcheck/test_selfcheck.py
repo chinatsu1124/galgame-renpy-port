@@ -365,6 +365,147 @@ class TestRenpyBroken(Base):
         self.assertEqual(self.status(js, "button-padding")["status"], "pass")
 
 
+class TestWebPython(Base):
+    """两项都只给提示，不让自检失败。"""
+
+    def warns(self, name, files, cid, **kw):
+        proj = renpy_project(os.path.join(self.tmp, name), files, **kw)
+        _, js, _ = self.run_check(proj, expect=0)
+        c = self.status(js, cid)
+        self.assertEqual(c["status"], "pass")
+        return [(f["file"], f["line"], f["message"], f["fix"]) for f in c["findings"]]
+
+    def test_unguarded_import(self):
+        bad = SCRIPT + "\ninit python:\n    import ctypes\n\nlabel other:\n    $ import os, sqlite3\n    return\n"
+        got = self.warns("imp", {"game/script.rpy": bad, "game/helper.py": "from subprocess import run\n"}, "web-imports")
+        self.assertEqual([(f, ln) for f, ln, _, _ in got], [("game/helper.py", 1), ("game/script.rpy", 7), ("game/script.rpy", 10)])
+        self.assertIn("ctypes", got[1][2])
+        self.assertIn("renpy.emscripten", got[1][3])
+
+    def test_guarded_imports(self):
+        code = SCRIPT + """
+init python:
+    try:
+        import ctypes
+    except ImportError:
+        ctypes = None
+    try:
+        import ssl
+    except (OSError, Exception):
+        pass
+    if not renpy.emscripten:
+        import subprocess
+    if renpy.windows and not renpy.emscripten:
+        import winreg
+    if renpy.emscripten:
+        pass
+    else:
+        import socket
+    if renpy.variant("pc"):
+        import tkinter
+    if sys.platform.startswith("win"):
+        import msvcrt
+    def f():
+        if renpy.mobile:
+            return
+        import multiprocessing
+    with contextlib.suppress(ImportError):
+        import sqlite3
+    ## port-check: web-import ok
+    import winsound
+
+if not renpy.emscripten:
+    $ import ctypes
+
+init python:
+    import os
+"""
+        self.assertEqual(self.warns("guard", {"game/script.rpy": code}, "web-imports"), [])
+
+    def test_guards_that_do_not_protect(self):
+        code = SCRIPT + """
+init python:
+    if renpy.emscripten:
+        import ctypes
+    try:
+        def f():
+            import socket
+    except ImportError:
+        pass
+    try:
+        import ssl
+    except OSError:
+        pass
+"""
+        got = self.warns("noguard", {"game/script.rpy": code}, "web-imports")
+        self.assertEqual([ln for _, ln, _, _ in got], [8, 11, 15])
+
+    def test_flush_left_string_in_block(self):
+        code = SCRIPT + 'init python:\n    shader = """\nvoid main() {\n}\n"""\n    # 注释里的 """ 不算\n    import ctypes\n'
+        got = self.warns("tq", {"game/script.rpy": code}, "web-imports")
+        self.assertEqual([ln for _, ln, _, _ in got], [11])
+
+    def test_dev_and_excluded_files_skipped(self):
+        files = {"game/zz_title_smoke.rpy": "init python:\n    import subprocess\n",
+                 "game/tools_local.py": "import ctypes\n",
+                 "game/options.rpy": OPTIONS + '    build.classify("game/tools_local.py", None)\n'}
+        self.assertEqual(self.warns("dev-imp", files, "web-imports"), [])
+
+    def test_source_excluded_but_compiled_shipped(self):
+        files = {"game/options.rpy": OPTIONS + '    build.classify("game/**.rpy", None)\n',
+                 "game/extra.rpy": "init python:\n    import ctypes\n"}
+        proj = renpy_project(os.path.join(self.tmp, "srcex"), files)
+        _, js, _ = self.run_check(proj)
+        self.assertEqual([f["file"] for f in self.status(js, "web-imports")["findings"]], ["game/extra.rpy"])
+
+    def test_callback_reads_default(self):
+        code = SCRIPT + """
+default voice_on = True
+default seen_count = 0
+default -5 mode = "a"
+
+init python:
+    def helper():
+        return seen_count
+    def on_tick():
+        if voice_on:
+            helper()
+    config.periodic_callbacks.append(on_tick)
+    config.interact_callbacks.append(lambda: store.mode)
+
+define config.start_interact_callbacks = [
+    on_tick,
+]
+"""
+        got = self.warns("cb", {"game/script.rpy": code}, "callback-default")
+        self.assertEqual([ln for _, ln, _, _ in got], [12, 14, 17])
+        self.assertIn('getattr(store, "seen_count", 默认值)', got[0][3])
+
+    def test_callback_safe_reads(self):
+        code = SCRIPT + """
+default voice_on = True
+
+screen s():
+    default hovered = False
+
+init python:
+    hovered = 1
+    def on_tick(voice_on=False):
+        return voice_on, hovered
+    def on_label(name, abnormal):
+        return getattr(store, "voice_on", True)
+    def not_a_callback():
+        return voice_on
+    def annotated():
+        return voice_on   ## port-check: callback ok
+    config.periodic_callbacks.append(on_tick)
+    config.label_callbacks = [on_label, annotated]
+    config.after_load_callbacks.append(not_a_callback)
+    config.after_replay_callback = not_a_callback
+"""
+        self.assertEqual(self.warns("cbok", {"game/script.rpy": code}, "callback-default"), [])
+
+
 class TestVersions(Base):
     def test_old_renpy(self):
         p = renpy_project(os.path.join(self.tmp, "old"), log="Ren'Py 7.4.11.2266\n", rpyc=False)
@@ -507,6 +648,20 @@ class TestUnits(unittest.TestCase):
         rules = selfcheck.load_progressive("- music game/audio/voice/**\n+ voice game/audio/voice/**\n+ music game/audio/**\n")
         self.assertEqual(selfcheck.web_audio_type(rules, "game/audio/voice/a.ogg"), "voice")
         self.assertEqual(selfcheck.web_audio_type(rules, "game/audio/bgm.ogg"), "music")
+
+    def test_web_truth(self):
+        import ast
+
+        def t(expr):
+            return selfcheck.web_truth(ast.parse(expr, mode="eval").body)
+        for expr in ("renpy.emscripten", "renpy.mobile", "not renpy.windows", 'renpy.variant("web")',
+                     'sys.platform == "emscripten"', 'os.name != "nt"', "renpy.emscripten or x"):
+            self.assertIs(t(expr), True, expr)
+        for expr in ("not renpy.emscripten", "renpy.android", 'renpy.variant("pc")', 'os.name == "nt"',
+                     'sys.platform.startswith("win")', "x and renpy.windows"):
+            self.assertIs(t(expr), False, expr)
+        for expr in ("x", "renpy.emscripten and x", 'renpy.variant("touch")'):
+            self.assertIsNone(t(expr), expr)
 
     def test_parse_ver(self):
         self.assertEqual(selfcheck.parse_ver("8.5.2.26010301"), (8, 5, 2))

@@ -29,6 +29,10 @@
 - **`substitute False` 同时关掉了翻译**：需要翻译、又不能让 `[ ]` 被当插值的文字（数据里的标题、含方括号的界面字），先显式 `renpy.translate_string(s)`，再交给 `text … substitute False`；否则切到别的语言还是源语言。
 - **字体太大**：按全部剧本 + 界面字符串 + 常用标点用 fontTools 裁子集（思源黑体三种 37 MB → 6 MB）；改了文字要重裁。
 - 描边 + 阴影：`outlines [(1, "#00000050", 1, 2), (1, "#000000", 0, 0)]` = 1px 描边 + 偏移 (1,2) 的半透明阴影。
+- **逐字显示时下一行的描边顶部提前露出来**：第一行打完、第二行还没出字时，两行之间露出一排细小的深色点（第二行字描边的顶端），整句打完就看不出来。原因：GL2 的打字机网格按行切，非末行的下沿取 `描边宽度 + line.y + line.height + line_overlap_split`（8.5.2 `renpy/text/text.py`），比行盒多出一个描边宽度；行距紧、字形顶到行框上缘时，这一条就压到下一行的描边上。`line_overlap_split` 默认 0。
+  - 做法：带描边的对白样式给负值，大约是描边宽度再加 1–2 px（用过的值：0.5–1px 描边给 -2，2px 描边给 -3；换字体或行距后重看）。`text what` 上内联写 `outlines` 的分支、NVL 样式、用 Python 建的样式要各自设到。
+  - 静态检测：查 say / nvl_dialogue 里的 `text what` 和它的样式链（含父样式），`outlines` 非空又没设 `line_overlap_split` 的就是嫌疑。
+  - 实机检测：用真实 GL 渲染（软件渲染走另一套切分代码）、放慢文字速度、用固定两行的句子，在第一行打完、第二行未出字时截图放大看两行之间。改后同一时刻再截一张对比，顺便确认本行字的下缘（g、y、逗号）没被切掉。
 - **带描边的文字整体右下偏移**：Ren'Py 给描边留边距，文字向右下移「最大描边宽度」。要和原版逐像素对位时，样式里 `xoffset` / `yoffset` 设成负的最大描边宽度。
 - **自制 TTF 行高多 1px**：ascent / descent 在目标字号下不是整数像素时会被各自取整。选 UPM 让两者都是整数，例如 28px 用 UPM 1400、1200 / 200。
 - **按语言 / 模式切字体**：在 `translate None python:` 和 `translate japanese python:` 块里调用一个设置样式的函数（切语言时会重跑）。运行中切换模式就改 persistent 后调 `renpy.change_language(当前语言, rebuild=True)`。`config.change_language_callbacks` 在 8.5 里没有任何调用点，挂上去不会执行。去掉某语言的 `translate <语言> style` 块，否则它会盖掉函数设的字体。
@@ -222,6 +226,8 @@
 ## 发行包
 
 - **桌面版启动就报 `No module named 'gui7'`**：工程是从 SDK 的 `gui/` 模板目录直接拷出来的，带着 `game/guisupport.rpy`——它的 `init 100` 块在非移动端从 `<SDK>/launcher/game` 导入 `gui7` 重新生成界面图。开发时 SDK 在旁边，一切正常；发行包里没有 launcher，桌面三平台启动即崩，安卓 / 网页（`renpy.mobile`）不受影响，所以只测手机和网页发现不了。只保留里面的 `gui.scale` 定义。**发布前至少把打出来的桌面包真的启动一次。**
+- **网页版图标偏粉、发虚（出现假透明）**：`web-icon.png` 存成了不带透明通道的 RGB24。`launcher/game/web.rpy` 的 `generate_web_icons` 读进来不转格式就 `smoothscale`，缩放结果读错（8.5.2）。源图正好 512×512 时，512 那张是直接另存的、看着正常，其余尺寸和 maskable 全坏；源图更大时连 512 那张也经过缩放。打包不报错。做法：源图存成 RGBA；改不了源图时，打包后用 Pillow 从原图重建 `icons/` 下各尺寸和 maskable。检查：打开构建目录里的 `icons/icon-72x72.png`，和原图缩到同样大小比颜色和 alpha。
+- **网页版 `import ctypes` 让初始化直接崩溃，报错界面上回调又接着报错**：网页运行时没有 `_ctypes`（其他缺的模块见 packaging-web「网页版没有的 Python 模块」），`init` 阶段一抛异常，启动就中止了。这时 `default` 变量还没赋值，而已经挂上的回调（`config.periodic_callbacks`、`interact_callbacks` 等）在报错界面上照样跑，直接读变量名会再抛 `NameError`，把人引到错的地方。做法：导入套 `if not renpy.emscripten:` 或 `try / except ImportError`；回调里读 `default` 变量写成 `getattr(store, "名字", 默认值)`（命名 store 里先 `import store`）。查 traceback 从最早的那个异常看起。桌面开发测不出来，要真打网页包打开一次。
 - **开发用的 `.rpy` 排除了，`.rpyc` 还在包里**：`build.classify("game/**.rpy", None)` 只排除源码。冒烟 / demo 文件（`zz_*.rpy`）要连 `.rpyc` 一起排除（`"game/zz_*.rpy*"`），否则发行版里设一个环境变量就能触发冒烟流程。规则先匹配先生效，写在通用规则前面。
 
 ### 干净发布 / 清零
