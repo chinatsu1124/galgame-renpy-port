@@ -116,7 +116,7 @@ Ren'Py 本身的坑集中在 [references/renpy-pitfalls.md](references/renpy-pit
 
 按成本从低到高：Ren'Py lint（Windows 上用 SDK 自带 python 跑 `renpy.py <工程> lint`，`renpy.exe lint` 不输出任何内容）→ 离屏 GL 冒烟（`scripts/common/gl_run.py`）→ 全剧本爬行（快进跑遍每个 label，只看异常）→ 存读档往返 → UI 状态矩阵（`scripts/common/ui_state_probe.py`）→ 指定句子截图和原版并排对照。详见 [references/verification.md](references/verification.md)。整页整状态地找「和原版差在哪」时分三层做（补齐原版证据 → 按画面分类排查并给并排图和测量值 → 强模型核实后才修，每项修复配先红后绿的断言），见同一文件 5c。
 
-交付或投稿前先跑 `scripts/selfcheck/selfcheck.py <工程>`：Ren'Py 8.5 / 8.6 工程的通用静态检查（按钮内边距、ATL 闭包、网页视频采样、按需下载规则、开发文件进包、.rpy 与 .rpyc 一致、素材缺失、包卫生等）+ 可选 lint 与冒烟，TyranoScript 工程的轻量检查，旧版 Ren'Py 只提示升级；出 markdown + json 报告，失败带文件:行号和修法，有失败时退出码非 0。
+交付或投稿前先跑 `scripts/selfcheck/selfcheck.py <工程>`：Ren'Py 8.5 / 8.6 工程的通用静态检查（按钮内边距、ATL 闭包、网页视频采样、网页版不可用的模块、回调里读 default 变量、按需下载规则、开发文件进包、.rpy 与 .rpyc 一致、素材缺失、包卫生等）+ 可选 lint 与冒烟，TyranoScript 工程的轻量检查，旧版 Ren'Py 只提示升级；出 markdown + json 报告，失败带文件:行号和修法，有失败时退出码非 0。
 
 交付前的「从头点一遍」再用 `scripts/renpy_accept/` 自动化：验收爬行器（桌面 + 触屏，真实输入）和闸门（lint → 静态检查 → 爬行 → 断言冒烟，通过时记内容哈希，发布脚本据此拒绝改过没重验的成品）。爬行器 PASS 不等于验收表走完，原版功能清单仍要逐项对。
 
@@ -126,6 +126,7 @@ Ren'Py 本身的坑集中在 [references/renpy-pitfalls.md](references/renpy-pit
 
 网页版最容易出问题：按需下载规则（语音放在 `game/audio/` 下会被当成音乐、永不释放内存，要先 `- music <语音目录>/**` 排除；只把 voice 规则写在前面不起作用）、`game.zip` 体积、网页视频不能用 `nearest False`。详见 [references/packaging-web.md](references/packaging-web.md)。剧本是 `$ 运行时函数(...)` 的工程，网页版要先接上 `scripts/renpy_predict/`（图像预测），否则每张图都先显示马赛克占位图。这类工程在 iOS 上还容易被系统杀掉：启动时整套剧本和字节码缓存都解进 wasm，到标题就能超过 1 GB。按 packaging-web「首包与启动内存」处理（字节码孪生条目、紧凑调用、翻译延迟载入、排除到不了的剧本副本）。在共用构建机上排队打包前，先看同一文件里的「构建机（CI）」。8.6 网页版要求 WebGL 2.0；接收别人的工程再打包时的卫生检查（hooks、密钥、`game/cache`）也在同一文件。
 **发布前跑图标检查**（`scripts/common/check_icons.py`）：工程根目录缺 `icon.ico` / `icon.icns` / `web-icon.png` / `android-icon_*` / `*-presplash` 时，对应平台会静默用 Ren'Py 默认图；`web-icon.png` 在但不是正方形或边长小于 512 时，网页打包会直接失败。安卓打完还要查 APK。
+发布到别人运营的托管站时：站点有机读规格（`spec.json`）或代理说明（`agents.md`）就以它为准；上传前先调预检接口；个人令牌只从环境变量或工程外的文件读，不写进工程、不提交、不打印；失败按错误码改。详见 [references/packaging-web.md](references/packaging-web.md)「发布到托管站」。
 安卓签名：同一作品发布后**永远不要换签名密钥**，否则用户无法覆盖安装；新作品第一次发布时生成密钥并立刻做离线备份。APK 上限 4 GB（不支持 ZIP64），更大的作品用「小 APK + 游戏内下载素材包」（`scripts/renpy_android/`），不要为安卓降画质。
 
 ## 移植结束后

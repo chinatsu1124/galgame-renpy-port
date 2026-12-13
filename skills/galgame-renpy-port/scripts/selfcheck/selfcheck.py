@@ -26,6 +26,7 @@ r"""交付 / 投稿前自检：一条命令把能静态查的都查一遍，写�
   `## port-check: closure ok`                              写在 def / function 的上一行
   `## port-check: asset ok`                                写在引用素材那一行的上一行
   `## port-check: replace ok` / `## port-check: exit ok`   写在 screen 行上方 3 行内或 screen 体内
+  `## port-check: web-import ok` / `## port-check: callback ok`   写在 import / 读变量那一行的上一行或行尾
   `## port-check: dev-only`                                文件第一行：开发用文件（冒烟 / 演示），大部分检查跳过它
   `## port-check: ship ok`                                 文件前 3 行：名字像开发文件、其实正片要用
 """
@@ -49,6 +50,7 @@ import sys
 import tempfile
 import time
 import tokenize
+import warnings
 import zlib
 
 TOOL_VERSION = "1.0"
@@ -593,6 +595,7 @@ class RenpyCtx:
 
     def __init__(self, P, args):
         self.P, self.args = P, args
+        self.units = None
         self.rpy = P.game((".rpy",))
         self.rpyc = P.game((".rpyc",))
         self.hand, self.gen = [], []
@@ -1462,6 +1465,345 @@ def ck_hygiene(P, c, kind):
     c.ok()
 
 
+# ================================================================================================ 网页版 Python 检查
+## 按 8.5.2 网页运行时的内置扩展和打包的标准库核对：ctypes / ssl / sqlite3 / tkinter / winreg / msvcrt / winsound
+## 一 import 就抛 ImportError；subprocess / multiprocessing / socket 导得进但用不了（起不了进程、没有原始套接字）。
+WEB_UNAVAILABLE = frozenset(("ctypes", "subprocess", "multiprocessing", "socket", "ssl", "tkinter", "sqlite3",
+                             "winreg", "msvcrt", "winsound"))
+PY_BLOCK = re.compile(r"\s*(?:(?:init(?:\s+[+-]?\d+)?\s+)?python(?:\s+(?:early|hide|in\s+[\w.]+))*|translate\s+\w+\s+python)"
+                      r"\s*:\s*(?:#.*)?$")
+TRIPLE_QUOTE = re.compile("\"\"\"|'''")
+STORE_DEFAULT = re.compile(r"\s*default\s+(?:[+-]?\d+\s+)?([A-Za-z_]\w*)\s*=")
+## 只在游戏开始以后才跑的回调除外：那时 default 一定赋过值了
+CALLBACK_SETTING = re.compile(r"(?:renpy\.)?config\.(?!after_|save_json_|say_arguments_|character_|all_character_)"
+                              r"(?:\w+_callbacks?|periodic_callback|overlay_functions)$")
+TRY_NODES = (ast.Try, getattr(ast, "TryStar", ast.Try))
+FUNC_NODES = (ast.FunctionDef, ast.AsyncFunctionDef)
+
+
+def dotted(node):
+    if isinstance(node, ast.Name):
+        return node.id
+    if isinstance(node, ast.Attribute):
+        return dotted(node.value) + "." + node.attr
+    return ""
+
+
+def const_str(node):
+    v = getattr(node, "value", None)
+    return v if isinstance(v, str) else None
+
+
+def web_truth(node):
+    """条件在网页版上的真值；确定不了返回 None。"""
+    name = dotted(node)
+    if name in ("renpy.emscripten", "renpy.mobile"):
+        return True
+    if name in ("renpy.windows", "renpy.macintosh", "renpy.linux", "renpy.android", "renpy.ios"):
+        return False
+    v = getattr(node, "value", None)
+    if isinstance(node, ast.Constant) and isinstance(v, bool):
+        return v
+    if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.Not):
+        inner = web_truth(node.operand)
+        return None if inner is None else not inner
+    if isinstance(node, ast.BoolOp):
+        values = [web_truth(x) for x in node.values]
+        decisive = isinstance(node.op, ast.Or)
+        if decisive in values:
+            return decisive
+        return None if None in values else not decisive
+    if isinstance(node, ast.Call) and node.args:
+        func, arg = dotted(node.func), const_str(node.args[0])
+        if func == "renpy.variant" and arg in ("web", "mobile", "pc", "android", "ios"):
+            return arg in ("web", "mobile")
+        if func == "sys.platform.startswith" and arg is not None:
+            return "emscripten".startswith(arg)
+    if isinstance(node, ast.Compare) and len(node.ops) == 1:
+        sides = [node.left, node.comparators[0]]
+        for known, value in (("sys.platform", "emscripten"), ("os.name", "posix")):
+            if any(dotted(x) == known for x in sides):
+                left, right = (value if dotted(x) == known else const_str(x) for x in sides)
+                break
+        else:
+            left, right = (web_truth(x) for x in sides)
+        if left is not None and right is not None:
+            if isinstance(node.ops[0], (ast.Is, ast.Eq)):
+                return left == right
+            if isinstance(node.ops[0], (ast.IsNot, ast.NotEq)):
+                return left != right
+    return None
+
+
+## 这两项只关心 import、挂回调和 def；大工程有几十万行 $ 调用，不含这些字样的片段不解析
+PY_RELEVANT = re.compile(r"\bimport|\bconfig\.|\bdef\s")
+
+
+def parse_snippet(code):
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")   # 被查工程里的 "\s" 之类告警与本检查无关
+            return ast.parse(code)
+    except (SyntaxError, ValueError, RecursionError, MemoryError):
+        return None
+
+
+def rpy_python_units(lines):
+    """.rpy 里的 python 块、$ 语句、define config.* → (ast 模块（行号是原文件行号）, 这段在网页版上是否走不到)。
+    Ren'Py 扩展语法解析不了的片段跳过。"""
+    i, branches = 0, {}
+    while i < len(lines):
+        line = lines[i]
+        s = line.strip()
+        start = i
+        i += 1
+        if not s or s.startswith("#"):
+            continue
+        depth = ind(line)
+        previous = branches.get(depth)
+        branches = {d: state for d, state in branches.items() if d < depth}
+        branch = re.match(r"(if|elif)\s+(.+):\s*(?:#.*)?$", s)
+        otherwise = re.match(r"else\s*:\s*(?:#.*)?$", s)
+        if branch or otherwise:
+            taken = bool(previous and previous[1] and (otherwise or branch.group(1) == "elif"))
+            if otherwise:
+                truth = True
+            else:
+                tree = parse_snippet(branch.group(2))
+                truth = web_truth(tree.body[0].value) if tree and isinstance(tree.body[0], ast.Expr) else None
+            branches[depth] = (taken or truth is False, taken or truth is True)   # (走不到, 前面已有必走的分支)
+            continue
+        offset = start
+        if PY_BLOCK.match(line):
+            quote = None   # 三引号字符串里顶格的行不算块结束
+            while i < len(lines):
+                child = lines[i]
+                comment = child.lstrip().startswith("#")
+                if not quote and child.strip() and not comment and ind(child) <= depth:
+                    break
+                if quote or not comment:
+                    for q in TRIPLE_QUOTE.findall(child):
+                        quote = None if quote == q else quote or q
+                i += 1
+            body = lines[start + 1:i]
+            first = next((x for x in body if x.strip() and not x.lstrip().startswith("#")), "")
+            pad = first[:ind(first)]   # 只去掉块缩进；字符串里缩进更浅的行原样保留
+            code = "\n".join("" if x.lstrip().startswith("#") else x[len(pad):] if x.startswith(pad) else x for x in body)
+            tree, offset = parse_snippet(code) if PY_RELEVANT.search(code) else None, start + 1
+        else:
+            if s.startswith("$"):
+                code = s[1:].lstrip()
+            elif re.match(r"define\s+(?:[+-]?\d+\s+)?config\.", s):
+                code = re.sub(r"^define\s+(?:[+-]?\d+\s+)?", "", s)
+            else:
+                continue
+            if not PY_RELEVANT.search(code):
+                continue
+            tree = parse_snippet(code)
+            # 跨行的列表 / 调用：把续行接上直到能解析
+            while tree is None and i < len(lines) and i - start < 60 and (ind(lines[i]) > depth or lines[i].lstrip()[:1] in "])}"):
+                code += "\n" + lines[i]
+                i += 1
+                tree = parse_snippet(code)
+        if tree is not None:
+            yield ast.increment_lineno(tree, offset), any(state[0] for state in branches.values())
+
+
+def python_units(ctx):
+    """会进发行包的脚本里、网页版走得到的 python 代码 → [(文件, ast 模块)]，两项检查共用。"""
+    if ctx.units is None:
+        ctx.units = list(iter_python_units(ctx))
+    return ctx.units
+
+
+def iter_python_units(ctx):
+    for rel in ctx.P.game((".rpy", ".rpym", ".py")):
+        # 只排除 .rpy、照样发 .rpyc 的工程很常见：看编译产物进不进包
+        shipped = rel if rel.endswith(".py") else rel + "c"
+        if ctx.dev_only(rel) or build_excluded(ctx.rules, shipped)[0]:
+            continue
+        if rel.endswith(".py"):
+            tree = parse_snippet(ctx.P.text(rel))
+            if tree is not None:
+                yield rel, tree
+        else:
+            for tree, unreachable in rpy_python_units(ctx.P.lines(rel)):
+                if not unreachable:
+                    yield rel, tree
+
+
+def catches_import_error(types):
+    if types is None:
+        return True   # 裸 except:
+    names = types.elts if isinstance(types, ast.Tuple) else [types]
+    return any(dotted(x).split(".")[-1] in ("ImportError", "ModuleNotFoundError", "Exception", "BaseException") for x in names)
+
+
+def suppresses_import_error(item):
+    call = item.context_expr
+    return isinstance(call, ast.Call) and dotted(call.func).split(".")[-1] == "suppress" and \
+        any(catches_import_error(a) for a in call.args)
+
+
+def imported_modules(node):
+    if isinstance(node, ast.Import):
+        return [a.name for a in node.names]
+    if isinstance(node, ast.ImportFrom):
+        return [node.module] if node.module and not node.level else []
+    if isinstance(node, ast.Call) and node.args and \
+            dotted(node.func) in ("__import__", "importlib.import_module", "renpy.importlib.import_module"):
+        return [const_str(node.args[0]) or ""]
+    return []
+
+
+def web_imports(node, out, guarded=False):
+    """收集网页版走得到、又没保护的 import → out 里放 (行号, 模块名)。"""
+    if not guarded:
+        for name in imported_modules(node):
+            if name.split(".")[0] in WEB_UNAVAILABLE:
+                out.add((node.lineno, name.split(".")[0]))
+    if isinstance(node, ast.If):
+        truth = web_truth(node.test)
+        walk_body(node.body if truth is not False else [], out, guarded)
+        walk_body(node.orelse if truth is not True else [], out, guarded)
+        return
+    if isinstance(node, TRY_NODES):
+        walk_body(node.body, out, guarded or any(catches_import_error(h.type) for h in node.handlers))
+        for part in (node.handlers, node.orelse, node.finalbody):
+            walk_body(part, out, guarded)
+        return
+    if isinstance(node, ast.With) and any(suppresses_import_error(x) for x in node.items):
+        guarded = True
+    if isinstance(node, FUNC_NODES):
+        guarded = False   # def 外面的 try 接不住以后调用时抛的异常
+    for _, value in ast.iter_fields(node):
+        if isinstance(value, list) and value and isinstance(value[0], ast.stmt):
+            walk_body(value, out, guarded)
+        else:
+            for child in value if isinstance(value, list) else [value]:
+                if isinstance(child, ast.AST):
+                    web_imports(child, out, guarded)
+
+
+def walk_body(statements, out, guarded):
+    for node in statements:
+        web_imports(node, out, guarded)
+        if isinstance(node, ast.If):   # if renpy.emscripten: return 之后的语句网页版走不到
+            truth = web_truth(node.test)
+            taken = node.body if truth is True else node.orelse if truth is False else []
+            if taken and isinstance(taken[-1], (ast.Return, ast.Raise, ast.Continue, ast.Break)):
+                break
+
+
+def annotated(ctx, rel, line, mark):
+    return mark in "\n".join(ctx.P.lines(rel)[max(0, line - 2):line])
+
+
+def ck_web_imports(ctx, c):
+    hits = set()
+    for rel, tree in python_units(ctx):
+        found = set()
+        web_imports(tree, found)
+        hits.update((rel, line, name) for line, name in found)
+    for rel, line, name in sorted(hits):
+        if annotated(ctx, rel, line, "port-check: web-import ok"):
+            c.ok()
+            continue
+        c.warn(f"网页版用不了 {name}，这里的导入没有保护：走到这行网页版会报错（初始化阶段走到就直接起不来）", rel, line,
+               fix="套 if not renpy.emscripten:，或 try: … except ImportError: 并给出替代；确认网页版走不到就加 ## port-check: web-import ok")
+    c.ok()
+
+
+def scope_walk(node):
+    """遍历一个作用域，不进内层 def / class / lambda 的函数体。"""
+    yield node
+    for child in ast.iter_child_nodes(node):
+        if not isinstance(child, FUNC_NODES + (ast.ClassDef, ast.Lambda)):
+            yield from scope_walk(child)
+
+
+def store_defaults(ctx):
+    """剧本层的 default 名字（screen 里的 default 是界面局部变量，不算）。"""
+    names = set()
+    for rel in ctx.P.game((".rpy", ".rpym")):
+        top = ""
+        for line in ctx.P.lines(rel):
+            s = line.strip()
+            if s and not s.startswith("#") and ind(line) == 0:
+                top = s
+            m = STORE_DEFAULT.match(line)
+            if m and not top.startswith("screen "):
+                names.add(m.group(1))
+    return names
+
+
+def callback_values(node):
+    """config.xxx_callbacks = … / .append(…) 里挂上去的东西。"""
+    values = []
+    if isinstance(node, (ast.Assign, ast.AnnAssign, ast.AugAssign)):
+        targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+        if any(CALLBACK_SETTING.match(dotted(t)) for t in targets) and node.value is not None:
+            values = [node.value]
+    elif isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and \
+            node.func.attr in ("append", "extend", "insert") and CALLBACK_SETTING.match(dotted(node.func.value)):
+        values = node.args[-1:]
+    return [x for v in values for x in (v.elts if isinstance(v, (ast.List, ast.Tuple, ast.Set)) else [v])]
+
+
+def callback_default_reads(units, defaults):
+    """→ {(文件, 行, 名字)}：回调（及它直接调用的同文件函数）里按名字读 default 变量。"""
+    functions, todo = {}, []
+    for rel, tree in units:
+        for node in ast.walk(tree):
+            todo.extend((rel, v) for v in callback_values(node))
+        for node in tree.body:
+            if isinstance(node, FUNC_NODES):
+                functions.setdefault(node.name, []).append((rel, node))
+    seen, hits = set(), set()
+    while todo:
+        rel, node = todo.pop()
+        while isinstance(node, ast.Call):   # renpy.curry(f)(x)、functools.partial(f, x)
+            inner = node.func
+            node = node.args[0] if dotted(inner).split(".")[-1] in ("partial", "curry", "Curry") and node.args else inner
+        if isinstance(node, (ast.Name, ast.Attribute)):
+            name = re.sub(r"^(?:renpy\.)?store\.", "", dotted(node))
+            todo.extend(functions.get(name, ()))
+            continue
+        if not isinstance(node, FUNC_NODES + (ast.Lambda,)) or node in seen:
+            continue
+        seen.add(node)
+        body = [node.body] if isinstance(node, ast.Lambda) else node.body
+        nodes = [n for stmt in body if not isinstance(stmt, FUNC_NODES + (ast.ClassDef,)) for n in scope_walk(stmt)]
+        local = {a.arg for a in ast.walk(node.args) if isinstance(a, ast.arg)}
+        local.update(n.id for n in nodes if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store))
+        local.difference_update(x for n in nodes if isinstance(n, ast.Global) for x in n.names)
+        for n in nodes:
+            if isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id not in local:
+                choices = functions.get(n.func.id, ())
+                if len(choices) == 1 and choices[0][0] == rel:
+                    todo.extend(choices)
+            if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load) and n.id not in local:
+                name = n.id
+            elif isinstance(n, ast.Attribute) and isinstance(n.ctx, ast.Load) and dotted(n.value) in ("store", "renpy.store"):
+                name = n.attr
+            else:
+                continue
+            if name in defaults:
+                hits.add((rel, n.lineno, name))
+    return hits
+
+
+def ck_callback_default(ctx, c):
+    defaults = store_defaults(ctx)
+    for rel, line, name in sorted(callback_default_reads(python_units(ctx), defaults)):
+        if annotated(ctx, rel, line, "port-check: callback ok"):
+            c.ok()
+            continue
+        c.warn(f"回调里直接读 default 变量 {name}：初始化出错时它还没赋值，报错界面上回调会再抛 NameError，盖住真正的错误", rel, line,
+               fix=f'改用 getattr(store, "{name}", 默认值)（命名 store 里先 import store）')
+    c.ok()
+
+
 # ================================================================================================ lint / 冒烟
 NOOP_EDITOR = '''import renpy
 
@@ -2082,6 +2424,10 @@ def check_renpy(P, R, args):
          lambda c: ck_closure(ctx, c)),
         ("web-nearest", "网页视频采样", "references/packaging-web.md：nearest False 让网页视频全黑", "用 nearest None",
          lambda c: ck_nearest(ctx, c)),
+        ("web-imports", "网页版不可用的模块", "references/packaging-web.md：网页版没有的 Python 模块",
+         "套 if not renpy.emscripten 或 try / except ImportError", lambda c: ck_web_imports(ctx, c)),
+        ("callback-default", "回调里读 default 变量", "references/renpy-pitfalls.md：网页版 import 失败时回调连带报错",
+         "改用 getattr(store, 名字, 默认值)", lambda c: ck_callback_default(ctx, c)),
         ("guisupport", "SDK 模板开发文件 guisupport", "gui7 只在启动器里有，进发行包即崩", "删掉 guisupport.rpy / .rpyc",
          lambda c: ck_guisupport(ctx, c)),
         ("dev-files", "开发文件不进发行包", "按 SDK 的 build.classify 规则模拟", "build.classify(…, None) 排除 .rpy 和 .rpyc",

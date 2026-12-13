@@ -90,7 +90,8 @@ def main():
     full = square(art, crop, 512)
     full.alpha_composite(logo_layer(logo, 512, safe=0.86, width=a.logo_width))
     if a.web:
-        full.convert('RGB').save(os.path.join(P, 'web-icon.png'))
+        ## 要带透明通道：RGB24 的源图会被 SDK 的网页图标缩放读错（偏粉、假透明）
+        full.convert('RGBA').save(os.path.join(P, 'web-icon.png'))
     if a.desktop:
         full.save(os.path.join(P, 'icon.ico'), sizes=[(16, 16), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)])
         try:
