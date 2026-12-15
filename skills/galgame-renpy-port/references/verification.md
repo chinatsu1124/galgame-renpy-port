@@ -193,7 +193,7 @@
 
 ## 后台任务守则
 - 别对同一个工程同时跑多份 lint / 冒烟：会同时写 `.rpyc`。后台 SSH 断开不一定会杀掉远端进程；用 `setsid -f` 跑，脚本末尾写退出标记，按标记等待。
-- **后台进程别靠 `nohup setsid cmd &` 后马上断开会话**：进程可能随会话退出。用 `setsid -f cmd > /dev/null 2>&1 < /dev/null`，并在下一次会话里确认它还在（记 PID 用 `kill -0`，或按进程名 `pgrep`）。
+- **后台进程别靠 `nohup setsid cmd &` 后马上断开会话**：进程可能随会话退出。用 `setsid -f cmd > /dev/null 2>&1 < /dev/null`，并在下一次会话里确认它还在（记 PID 用 `kill -0`，或按进程名 `pgrep`）。这只适用于 Linux 进程：从 WSL 启动要长时间运行的 Windows 程序（如 Windows 版 Python 跑解包）时，`setsid -f` 启动后程序可能根本起不来（日志为空），改用 PowerShell `Start-Process`（`-WindowStyle Hidden`）启动，再在下一次会话里查日志 / 进程确认。
 - **自动合并 PR 的脚本要等 CI 检查「已出现且不是 pending」再判断**：检查还没注册时列表是空的，会被当成全部通过。
 - 等后台进程别用 `pgrep -f <脚本名>`：等待命令自己的命令行里也有这个名字，永远等不完。记 PID，用 `kill -0` 判断。
 - 共享机器上不要在同一个 SSH 会话里 `pkill -f` 自己刚启动的进程（模式会匹配到这条命令本身，把会话一起杀掉）；`nohup` 起的后台任务要确认它真的在跑。
