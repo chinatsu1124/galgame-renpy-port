@@ -36,6 +36,11 @@
 - 冒烟直接 `jump` 到剧本 label 时，正常开局流程里设置的状态可能没生效：例如 `config.window = "auto"` 对应的 `_window_auto` 还是 False，过渡时不画空对话框，「过渡中对话框异常」这类问题就复现不出来。测这类问题时在入口先 `$ _window_auto = True`，或者从标题正常开局。
 - 过渡中途的画面：包一层 `renpy.with_statement` 记下开始时间，用 `config.periodic_callbacks` 在过渡进行到一半时 `renpy.screenshot`。
 - 软件渲染（无头）只能测流程，GL 效果要用真实 GL。
+- **选项画面的自动冒烟**：直接 `renpy.run(action)` 不会结束这次交互，要 `renpy.end_interaction(action.value)`；选项画面上不能同时有会点第一项的自动点击 / 计时器，否则永远选第一项。
+- **自动点击会提前打断 `pause`**：要做「前后帧对比」演示，等待用 `renpy.pause(t, hard=True)`。
+- **进程内的真点击**：`renpy.test.testmouse.move_mouse / press_mouse / release_mouse`（舞台坐标，不碰系统鼠标）。纯 MOUSEMOTION 不一定触发悬停，再补 `renpy.display.focus.mouse_handler(None, x, y)` + `renpy.restart_interaction()`。
+- 单个步骤的超时按「步数 × 0.6 秒」估算；步骤一多就放大 PROBE 超时，别把慢误判成界面卡死。
+- **窗口比屏幕大的工程**（如 1280×960 跑在 1080p 屏幕上）：Ren'Py 会把窗口缩小居中并忽略 `SDL_VIDEO_WINDOW_POS`，普通离屏冒烟必在桌面上闪一下。用 `scripts/common/gl_run_private.py`（用法同 `gl_run.py`）：`CreateDesktop` 建私有桌面，`CreateProcess` 的 `lpDesktop` 把冒烟起在它上面，同时在默认桌面上 `EnumWindows` 校验子进程树没有窗口（输出 `PRIVATE-DESKTOP default-desktop-windows N`，N 非 0 返回码 9）。
 - **读档回到的是「上一个检查点」，定时 `pause` 不是检查点**：在 `renpy.pause(秒数)` 等待中（片头、序章自动播放段）存的档，读回时回到上一个检查点（通常是这一段之前的最后一句台词或 label 开头），而不是存档那一刻；读档后的回滚重放会把定时 pause 当作 0 秒跳过，所以看起来「读档跳到了这一段的第一句 / 下一句」。这是 Ren'Py 的标准语义，不是移植的 bug。冒烟在这类位置做「存档 → 读档 → 比较语句名」会误报：断言要么选在台词处存档，要么接受「回到上一个检查点」。原版在这类位置读档回到哪里要另查，查不到就保持 Ren'Py 的行为，在报告里写明。
 - 同理，冒烟从自己的入口 label `jump` 进剧情后立刻存档：存档点之前本章没有任何已过的台词（检查点）时，读档会回滚到冒烟入口，入口再跳回来 → 无限循环。存档前至少推进过一句台词。
 - **离屏 GL 偶发整段停画（原因未定）**：冒烟 / 爬行跑着跑着画面和 `config.periodic_callbacks` 一起停住几分钟，最后被超时杀掉（124）。观察到的规律：连续快速翻页 / 翻图（鉴赏、存档页）时更常见；同一台机器上同时有别的 Ren'Py 进程在跑时更频繁，但没有别的进程时也会；在 SDK 自带示例工程上同样复现（某天连续六次爬行全部在随机位置停住），不是某部作品的问题；停住时主线程没有死锁，每 30 秒抓一次栈，多数落在每帧的「窗口尺寸有没有变」检查（`renpy.display.draw.update()`）里，其余在等事件。在可见窗口里没有复现过，不确定真实玩家会不会遇到。做法：124 先重跑一次再下结论；需要稳定结果时避开别的 Ren'Py 进程（工程锁之外再加一把全机的「GL 冒烟锁」）；断言冒烟里把翻页节奏放慢。要定性的话，用 `faulthandler.dump_traceback_later(30, repeat=True, file=…)` 每 30 秒抓一次全部线程的栈（只在测试副本里加，文件对象不要放进 store）。
@@ -188,6 +193,8 @@
 
 ## 后台任务守则
 - 别对同一个工程同时跑多份 lint / 冒烟：会同时写 `.rpyc`。后台 SSH 断开不一定会杀掉远端进程；用 `setsid -f` 跑，脚本末尾写退出标记，按标记等待。
+- **后台进程别靠 `nohup setsid cmd &` 后马上断开会话**：进程可能随会话退出。用 `setsid -f cmd > /dev/null 2>&1 < /dev/null`，并在下一次会话里确认它还在（记 PID 用 `kill -0`，或按进程名 `pgrep`）。
+- **自动合并 PR 的脚本要等 CI 检查「已出现且不是 pending」再判断**：检查还没注册时列表是空的，会被当成全部通过。
 - 等后台进程别用 `pgrep -f <脚本名>`：等待命令自己的命令行里也有这个名字，永远等不完。记 PID，用 `kill -0` 判断。
 - 共享机器上不要在同一个 SSH 会话里 `pkill -f` 自己刚启动的进程（模式会匹配到这条命令本身，把会话一起杀掉）；`nohup` 起的后台任务要确认它真的在跑。
 - 多个代理并行操作同一台远程机时，各用各的 SSH ControlPath（连接复用的会话数有上限，满了会被拒绝）。
