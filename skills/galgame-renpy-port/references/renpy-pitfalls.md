@@ -89,6 +89,7 @@
 ## 存档与状态
 
 - **存档时报 pickle 错误**：ATL `function` 用了嵌套函数（闭包）。改成模块级函数或可 pickle 的类实例。
+- **冒烟里 `import copy` 等写进 store 的模块会让存档失败**（`Could not pickle module`）：测试脚本里不要往 store 里 import 模块，用 `dict()` / `list()` 这类内建，或把 import 放在 `python early` 的非存档命名空间里。
 - 运行时对象表只放基础类型；动画起始时间之类「进程内」的东西放在不进存档的表里，读档后按「已播完」处理。
 - **读档后画面缺东西**：读档只恢复存档时的显示列表，运行时自己维护的层（常驻黑底、粒子、对话框装饰）要在 `after_load` 里补。
 - **冒烟脚本污染了用户偏好**：改 `_preferences` 前深拷贝，结束时 `renpy.game.preferences = store._preferences = renpy.game.persistent._preferences = 原对象` 再保存。persistent 里的解锁状态同理。
@@ -169,6 +170,8 @@
 - **CG 鉴赏切差分时报 `unexpected keyword argument '_transition'`**：`Show` / `Hide` 的转场参数叫 `transition`，`ShowMenu` 的才叫 `_transition`。给 `Show` 写 `_transition=` 会被当成界面参数传进 screen，lint 查不出来，要点到第二张才报错。写 `Show("cg_view", transition=Dissolve(…), ids=ids, k=k + 1)`。鉴赏冒烟要全解锁后点一个有多张差分的格子，一直点到返回列表。
 - **`Show` 同一 screen 换参数不会重置 `default` 变量**：从 CG A 打开 viewer 再点 CG B 时，`default frame = 0` 还是上次的值，画面停在上次的帧。换内容要先 `Hide` 再 `Show`（必要时分两次交互），或每次用不同 screen tag；不要只改传入参数就指望状态归零。
 - **按钮事件里调用会交互的函数崩溃**：`renpy.movie_cutscene` / `renpy.pause` 等在按钮 `Function` 里调用会嵌套 `ui.interact` 报错。鉴赏里播影片用 `Replay("播放用 label", scope={…})` 进独立上下文；回想结束后恢复音乐用 `config.after_replay_callback`。
+- **`Replay` 默认「标签没看过就不可点」**（`locked=None`）：做鉴赏回想要写 `locked=False`。回放是独立上下文，读不到点击前 `SetVariable` 的值，变量用 `scope=` 传进去。
+- **记录「看过的 CG」不必改生成器**：往 `config.all_character_callbacks` 挂回调，每句台词开始时读 `renpy.game.context().scene_lists` 里当前显示的图，写进 persistent。
 - **每 20ms 轮询的 timer 让界面卡顿**：`Function(..., _update_screens=False)`，真有变化时再 `renpy.restart_interaction()`。
 - `config.context_callback`：进入新上下文（打开存读档 / 设置等菜单）时调用。原版「开菜单前先把定时演出结算掉」可以用它置标志，回到正文第一次轮询时一次落地；不要在回调里直接改画面（那是菜单上下文的场景表，回来就丢了），也不要在 screen 的 timer / `Function` 里起新交互（`renpy.pause`）。
 - `vbar` 缺省上端是最大值；履历滚动条（上端 = 最早）要 `bar_invert True`，配 `ScreenVariableValue(..., step=1, force_step=True)` 得到整数行号。
@@ -192,6 +195,8 @@
 - **按钮状态要成对**：`idle/hover/selected_idle/selected_hover` 都要给图；漏一个就会退回默认样式。不同按钮宽度通常不同，不要强行等距。
 
 ### 履历、选项、滚动
+- **多行内容放进 `button` 被截成一行高、条目互相重叠**：默认 `style button` 带固定 `ysize`（来自 gui 的按钮高度）。履历条目、可点的多行列表项要显式写 `ysize None`。
+- **自定义了文本窗，`centered` 旁白却还是另一个小窗口**：内置 `centered` 角色用自己的窗口样式（`centered_window` 等），不跟随 `say` 屏幕。要统一外观就把它并进普通文本窗，或单独按原版样式定义。
 
 - **跳到某条履历**：用 `HistoryEntry.rollback_identifier`（Rollback 记录自身的 id），不是 `record.context.identifier`。
 - **`config.history_callbacks`** 在 `history.append` 之前调用；且每句会先加一条 `kind="current"` 的临时条目，改条目只在 `kind != "current"` 时做。
@@ -211,6 +216,7 @@
 - `voice` **语句**和后面那句台词属于同一个翻译单元：翻译块里不写 voice，切语言后就没语音；可在 6 万句级的翻译文件里写 voice 语句，编译会从几分钟变成半小时以上。改用 `$ voice("…")` 函数调用（不进翻译单元，各语言共用），翻译块只放台词。
 - 多个文件各写一份 `translate <语言> strings`，同一句 old 重复定义会直接报错。人名、选项这类短串更好的做法是生成时把两种语言都带上、运行时按当前语言挑，也能避免「同名不同人」的映射错误。
 - 多语言字体用 `translate <语言> style <样式>: font …`：切换语言时 Ren'Py 先还原 init 时的样式再套 translate。只在 Python 里按语言选字体、但 say / 历史 / 确认框的样式写死一种字体，会让日文、繁中正文都用简中字形。
+- **某句译文留空时不要生成空的 `translate` 块**：不生成就会自动显示原文，不会出现空白对话框。AI 补译分批落地、部分语言暂缺译文时尤其要这样。
 
 ## 渲染与图像预测
 
@@ -246,6 +252,7 @@
 - **`init` 优先级超出 −999…999，lint 报 error**：`init 1900 python:` 能运行，但 `renpy.py <工程> lint --error-code` 报「The init priority (1900) is not in the -999 to 999 range」并返回 1。想「最后执行」就用 `init 999`，别的文件里要在它之后的设置挪到 999 之前。
 - **尺寸写成浮点数变成「倍数」**：`xysize (450.0, 48.0)`、`Transform(xysize=(w, h))` 里的 float 表示可用空间的比例，不是像素。生成器把 `w * 1.5` 原样写出去，嵌套几层后尺寸变成无穷大，放置时报 `cannot convert float NaN to integer`。像素尺寸一律写 `int`（`pos`/`anchor` 同理）。
 - **对图层做 blur 时透明区域出灰色棋盘格**：`show layer master at Transform(blur=…)` 时，画面上没被任何图盖住的透明区（例如加左右黑边的 4:3 CG 两侧）会被渲染成不透明的灰色棋盘格。有黑边的图下面先 `scene black` 垫一层不透明底。
+- **层上的整体特效**：`show layer <层> at <ATL>` 做震动 / 模糊 / 着色最省事。ATL `function` 用模块级类（可 pickle），偏移叠加在该对象原位置的变换上，不要覆盖。层上的 `blur` 在 GL 下可用（透明区域的棋盘格见上一条）；`matrixcolor` 没有 `InterpolateMatrix`，要插值就让 `TintMatrix` 的颜色本身线性变化。帧横排的长图做逐帧动画：ATL `crop` + `block:` / `repeat`，帧宽 = 图宽 / 帧数。
 - **`config.skipping = "fast"` 不执行台词**：它直接跳到下一个选项，爬行器用它会「0 句、0 报错」地假通过。全剧本爬行用 `config.skipping = True`，并统计每个场景实际执行了几句。
 - **菜单里的 `Jump` 留在菜单上下文**：从游戏菜单（ShowMenu 打开）里跳到剧情 label，要用 `renpy.jump_out_of_context(label)`；直接 `Jump` 会让剧情在菜单的上下文里继续跑。
 - **别用 shell stdin 传中文源码**：PowerShell / 管道会把中文写成 `?`；用编辑器的 UTF-8 写文件，或先写 UTF-8 临时文件再让 Python 读取拼接。
