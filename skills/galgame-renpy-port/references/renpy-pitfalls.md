@@ -195,6 +195,8 @@
 - **按钮状态要成对**：`idle/hover/selected_idle/selected_hover` 都要给图；漏一个就会退回默认样式。不同按钮宽度通常不同，不要强行等距。
 
 ### 履历、选项、滚动
+- **多行内容放进 `button` 被截成一行高、条目互相重叠**：默认 `style button` 带固定 `ysize`（来自 gui 的按钮高度）。履历条目、可点的多行列表项要显式写 `ysize None`。
+- **自定义了文本窗，`centered` 旁白却还是另一个小窗口**：内置 `centered` 角色用自己的窗口样式（`centered_window` 等），不跟随 `say` 屏幕。要统一外观就把它并进普通文本窗，或单独按原版样式定义。
 
 - **跳到某条履历**：用 `HistoryEntry.rollback_identifier`（Rollback 记录自身的 id），不是 `record.context.identifier`。
 - **`config.history_callbacks`** 在 `history.append` 之前调用；且每句会先加一条 `kind="current"` 的临时条目，改条目只在 `kind != "current"` 时做。
