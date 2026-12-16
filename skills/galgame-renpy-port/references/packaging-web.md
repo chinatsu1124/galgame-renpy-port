@@ -43,6 +43,7 @@
 - **APK 不支持 ZIP64，上限 4 GB**（`apksigner` 拒签 `ZIP64 APK not supported`）。超过的作品不要为安卓降画质，改成「小 APK + 游戏内下载素材包」：素材打成 RPA 包，首次启动在游戏里下载到 `$ANDROID_PUBLIC/game/`，Ren'Py 安卓会自动挂载。模板和接入步骤见 [../scripts/renpy_android/README.md](../scripts/renpy_android/README.md)。
   - **接入后先在桌面验两件事**：① 复制一份去掉 images / audio / movie 的工程，用 `ADL_SIMULATE` 启动，确认直接进下载页、不报错（init 期读了素材的话这里会崩）；② 真实打出素材包放进这份工程的 `game/`，从素材包跑一段剧情，并核对包内文件数等于源目录文件数。
   - 素材在 4 GB 以内也可以走这条路：完整 APK 3 GB 以上下载和安装都容易失败，小 APK 以后更新也只换几十 MB。
+- **自己用 Python 写 / 改 APK 或素材 zip 时，2 GiB 就会悄悄变成 ZIP64**：`zipfile` 的模块常量 `ZIP64_LIMIT` 默认是 `(1 << 31) - 1`，包体或偏移一过 2 GiB 就写 ZIP64 结尾记录，`zipalign` / 安卓解包库不认。标准 ZIP32 的偏移和大小是无符号 32 位，本来能到 4 GiB：组装前把 `zipfile.ZIP64_LIMIT` 调到 `0xFFFFFFFF - 1`，并用 `allowZip64=False` 打开，超限时让它报错而不是悄悄写 ZIP64。**条目数也有上限**：ZIP32 最多 65535 个条目，算上壳、签名文件和对齐开销；切片很多的素材（分块 PNG 之类）先在安卓暂存副本里按原画布合成成单图，PC 版保留原件。走 RAPT 官方构建的工程碰不到前一条，但条目数一样受限。
 - **签名密钥一旦发布就永远不换**：换了用户只能卸载重装（存档也没了）。新作品第一次打包时生成，立即离线备份；打包脚本找不到密钥时应报错停止，而不是自动生成新的。
 - 密钥和 SDK 路径必须纯 ASCII（中文 / 空格会让 Gradle 签名出错）。
 - 工程里的 `android.json` 保持 `update_keystores=false`，在暂存副本里改成 `true`（否则 Gradle「Cannot convert 'null' to File」）。
