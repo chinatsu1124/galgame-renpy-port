@@ -63,6 +63,7 @@
 - **自写着色器过渡**：照 `renpy.display.transition.Dissolve` 写一个 `Transition` 子类——`render` 里把旧图、新图依次 `blit` 进同一个 `Render`（`mesh = True`，tex0 = 旧、tex1 = 新），`add_shader` + `add_uniform("u_…", 进度)`，结束时 `self.events = True`（`less_updates` 分支也要）；用 `renpy.curry(类)` 包一层（store 里的 `renpy.curry` 是函数，不是模块）。
 - **同一立绘换表情**：用原生 `Dissolve`，不要自己叠新旧两层淡入淡出（会闪）。
 - **Movie → Movie**：新旧都是视频时才用溶解；手写双层会让旧视频重新开始。
+- **帧 / 节拍换成秒时累计取整**：原版按帧（60 Hz 等）或按权重分配总时长的动画，逐步各自取整会一步步漂（长序列末尾差出好几帧，循环越久越歪）。按「累计到第 k 步的权重 ÷ 总权重 × 总时长」算出每一步的结束时刻再取整，相邻相减得每步时长；核对最后一步正好落在总时长上，原始值和换算依据一起留在元数据里。
 - 时长为 0 的动画段要直接跳过，不能停在那一段，否则后面的线性滚动（片尾字幕）不会开始。
 - `ImageDissolve` 的软边宽度参数叫 `ramplen`；`ramp` 要传列表，传整数会报 `len()` 错。
 - `Dissolve(t)` 返回的是 Partial，没有 `.delay`；要时长自己留着原值。
