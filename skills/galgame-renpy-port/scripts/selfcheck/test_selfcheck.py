@@ -323,6 +323,16 @@ class TestRenpyBroken(Base):
         rc, js, _ = self.run_check(self.broken("shadow", {"game/screens.rpy": bad}), expect=1)
         self.assert_only_fail(js, "shadow")
 
+    def test_line_split_warns_and_auto_passes(self):
+        say = ("screen say(who, what):\n    window:\n        text what id \"what\"\n\n"
+               "style say_dialogue:\n    outlines [(1, \"#fff\", 0, 0)]\n    line_spacing -8\n    line_overlap_split 10\n")
+        rc, js, _ = self.run_check(self.broken("lsp", {"game/screens.rpy": SCREENS + "\n" + say}), expect=0)
+        c = self.status(js, "line-split")
+        self.assertEqual(c["warns"], 1, c)
+        wired = say + "\ninit 999 python:\n    auto_line_split_install([\"say_dialogue\"])\n"
+        rc, js, _ = self.run_check(self.broken("lsp2", {"game/screens.rpy": SCREENS + "\n" + wired}), expect=0)
+        self.assertEqual(self.status(js, "line-split")["warns"], 0)
+
     def test_history_length(self):
         opt = OPTIONS.replace("define config.history_length = 250\n", "")
         scr = SCREENS + "\nscreen history():\n    for h in _history_list:\n        text h.what\n"

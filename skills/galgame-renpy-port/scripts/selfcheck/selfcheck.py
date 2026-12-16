@@ -1133,6 +1133,88 @@ def ck_shadow(ctx, c):
         c.ok()
 
 
+def ck_line_split(ctx, c):
+    """逐字显示的对白样式（含父样式链）带 outlines 或负 line_spacing，却没接 auto_line_overlap_split → warn。"""
+    parents, info, manual, auto_names, widgets = {}, {}, set(), set(), []
+    for rel in ctx.rpy:
+        if rel.split("/")[1] == "tl" or ctx.dev_only(rel):
+            continue
+        txt = ctx.P.text(rel)
+        lines = txt.split("\n")
+        if re.search(r"(?<!def )auto_line_overlap_split\s*\(|auto_line_split_install\s*\(", txt) and not rel.endswith("text_split.rpy"):
+            auto_names.update(re.findall(r"""["'](\w+)["']""", txt))
+        cur = None
+        for i, line in enumerate(lines):
+            s = line.strip()
+            if not s or s.startswith("#"):
+                continue
+            if ind(line) == 0:
+                ms = re.match(r"screen\s+(\w+)", s)
+                cur = ms.group(1) if ms else None
+                mst = re.match(r"style\s+(\w+)(?:\s+is\s+(\w+))?\s*(:)?", s)
+                if mst:
+                    name, parent, colon = mst.groups()
+                    if parent:
+                        parents[name] = parent
+                    if colon:
+                        body = "\n".join(block(lines, i))
+                        inf = info.setdefault(name, {"rel": rel, "ln": i + 1, "ol": None, "neg": None})
+                        if re.search(r"^\s*line_overlap_split\b", body, re.M):
+                            manual.add(name)
+                        mo = re.search(r"^\s*outlines\s+(.+)$", body, re.M)
+                        if mo and mo.group(1).strip() != "[]":
+                            nums = [float(x) for x in re.findall(r"\(\s*([0-9]+(?:\.[0-9]+)?)\s*,", mo.group(1))]
+                            inf["ol"] = max(nums) if nums else 1.0
+                        ml = re.search(r"^\s*line_spacing\s+(-[0-9]+(?:\.[0-9]+)?)\b", body, re.M)
+                        if ml:
+                            inf["neg"] = float(ml.group(1))
+            if cur in ("say", "nvl_dialogue") and re.match(r"text\s+(?:what|d\.what)\b", s):
+                body = " ".join(x.strip() for x in ([s] + block(lines, i) if s.endswith(":") else [s]))
+                if "alpha=0.0" in body or 'color "#0000"' in body or "outlines []" in body:
+                    continue
+                ok = "port-check: line-overlap ok" in (above(lines, i) + " " + body)
+                sm = re.search(r'\bstyle\s+["\'](\w+)["\']', body)
+                st = sm.group(1) if sm else ("nvl_dialogue" if cur == "nvl_dialogue" else "say_dialogue")
+                mo = re.search(r"\boutlines\s+(\[[^\]]*\]|\w+(?:\([^)]*\))?)", body)
+                ol = None
+                if mo and mo.group(1).strip() != "[]":
+                    nums = [float(x) for x in re.findall(r"\(\s*([0-9]+(?:\.[0-9]+)?)\s*,", mo.group(1))]
+                    ol = max(nums) if nums else 1.0
+                widgets.append((rel, i + 1, st, ol, ok, "line_overlap_split" in body))
+    seen, n_checked = set(), 0
+    for rel, ln, st, in_ol, ok, inline in widgets:
+        n_checked += 1
+        sn, visited, auto, ol, neg, man, where = st, set(), False, None, None, False, None
+        while sn and sn not in visited:
+            visited.add(sn)
+            auto = auto or sn in auto_names
+            inf = info.get(sn)
+            if inf:
+                if ol is None and inf["ol"] is not None:
+                    ol, where = inf["ol"], where or (inf["rel"], inf["ln"])
+                if neg is None and inf["neg"] is not None:
+                    neg, where = inf["neg"], where or (inf["rel"], inf["ln"])
+            man = man or sn in manual
+            sn = parents.get(sn)
+        if in_ol is not None:
+            ol, where = in_ol, (rel, ln)
+        if ok or auto or (ol is None and neg is None):
+            continue
+        where = where or (rel, ln)
+        if where in seen:
+            continue
+        seen.add(where)
+        why = " + ".join(x for x in (f"outlines（≈{ol:g}px）" if ol is not None else "", f"负 line_spacing（{neg:g}）" if neg is not None else "") if x)
+        c.warn(f"逐字显示的对白样式 {st} 带 {why}，" + ("手写了 line_overlap_split（换字体 / 字号 / 行距就失效）" if (man or inline) else "没设 line_overlap_split")
+               + "，也没接 auto_line_overlap_split", where[0], where[1],
+               fix="接 scripts/renpy_text/text_split.rpy：init 999 python: auto_line_split_install([样式名…])；确认无需处理就在样式上方写 `## port-check: line-overlap ok`")
+    if not seen:
+        if n_checked:
+            c.ok(n_checked)
+        else:
+            c.skip("没有 say / nvl_dialogue 的对白 text what")
+
+
 def ck_history(ctx, c):
     uses, sets = None, False
     for rel in ctx.rpy:
@@ -2438,6 +2520,8 @@ def check_renpy(P, R, args):
          lambda c: ck_shadow(ctx, c)),
         ("history", "履历长度已设置", "用 _history_list 却没设 config.history_length", "define config.history_length = 250",
          lambda c: ck_history(ctx, c)),
+        ("line-split", "逐字显示切线自动计算", "references/renpy-pitfalls.md：逐字显示时两行之间的错位",
+         "接 scripts/renpy_text/text_split.rpy 的 auto_line_split_install", lambda c: ck_line_split(ctx, c)),
     ]
     for cid, title, src, fix, fn in steps:
         c = R.add(cid, title, src, fix)
