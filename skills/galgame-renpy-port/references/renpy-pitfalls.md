@@ -29,10 +29,11 @@
 - **`substitute False` 同时关掉了翻译**：需要翻译、又不能让 `[ ]` 被当插值的文字（数据里的标题、含方括号的界面字），先显式 `renpy.translate_string(s)`，再交给 `text … substitute False`；否则切到别的语言还是源语言。
 - **字体太大**：按全部剧本 + 界面字符串 + 常用标点用 fontTools 裁子集（思源黑体三种 37 MB → 6 MB）；改了文字要重裁。
 - 描边 + 阴影：`outlines [(1, "#00000050", 1, 2), (1, "#000000", 0, 0)]` = 1px 描边 + 偏移 (1,2) 的半透明阴影。
-- **逐字显示时下一行的描边顶部提前露出来**：第一行打完、第二行还没出字时，两行之间露出一排细小的深色点（第二行字描边的顶端），整句打完就看不出来。原因：GL2 的打字机网格按行切，非末行的下沿取 `描边宽度 + line.y + line.height + line_overlap_split`（8.5.2 `renpy/text/text.py`），比行盒多出一个描边宽度；行距紧、字形顶到行框上缘时，这一条就压到下一行的描边上。`line_overlap_split` 默认 0。
-  - 做法：带描边的对白样式给负值，大约是描边宽度再加 1–2 px（用过的值：0.5–1px 描边给 -2，2px 描边给 -3；换字体或行距后重看）。`text what` 上内联写 `outlines` 的分支、NVL 样式、用 Python 建的样式要各自设到。
-  - 静态检测：查 say / nvl_dialogue 里的 `text what` 和它的样式链（含父样式），`outlines` 非空又没设 `line_overlap_split` 的就是嫌疑。
-  - 实机检测：用真实 GL 渲染（软件渲染走另一套切分代码）、放慢文字速度、用固定两行的句子，在第一行打完、第二行未出字时截图放大看两行之间。改后同一时刻再截一张对比，顺便确认本行字的下缘（g、y、逗号）没被切掉。
+- **逐字显示时两行之间的错位（下一行顶部提前露出 / 本行下沿被切）**：第一行打字时，第二行的墨迹顶端提前露出几个像素；或者反过来，第一行的 g / y / 逗号下沿被切掉，整句打完才补全。原因：GL2 逐字显示正在打第 n 行时，只画纹理的「`line.y + line.height + line_overlap_split`」以内（8.5.2 `renpy/text/text.py` 的 `get_blits` / 网格路径，网格路径再加一个描边宽度），而整段文字的纹理里第 n+1 行早已画好。负 `line_spacing` 或紧行距让相邻两行字框重叠，split 稍大就露第 n+1 行，稍小就切第 n 行。`line_overlap_split` 默认 0。
+  - **做法：用自动计算，不要手调**。`scripts/renpy_text/text_split.rpy` 的 `auto_line_overlap_split(样式名, variants)` 用 Ren'Py 自己的 Layout 和字形渲染量出一组代表字形（汉字、假名、标点、「」、拉丁字母和下行字母）含描边的墨迹上下沿，算出「本行墨迹不被切」的下限和「下一行墨迹不提前露」的上限，把 split 设在间隙正中；换字体、字号、行距、描边自动跟着变。两行墨迹本身重叠时在日志里 WARNING，不静默（先按常规汉字 / 假名取值）。每个逐字显示的对白样式都要接（screen say 的 what 样式、NVL 样式、自建样式；子样式沿用），多语言字体用 `variants` 列出。
+  - **接入时机**：init 阶段 `renpy.display.draw` 还是 None，字形缩放不对（量出来的字号偏小），所以不能在 init 里直接算；`auto_line_split_install(样式列表, variants)` 挂在 `config.interact_callbacks`，第一次交互时算。切换语言会把样式恢复成 init 备份（运行时写的属性丢失），所以每次交互检查、不一致就写回并 `style.rebuild()`（`rebuild` 只重建样式表，不恢复备份）。调用要写在 init 优先级 ≤ 999 的块里（lint 限制）。
+  - 静态检测：`scripts/selfcheck/selfcheck.py` 的 `line-split`：say / nvl_dialogue 的 `text what` 的样式链（含父样式）有 `outlines` 或负 `line_spacing`，却没接 `auto_line_overlap_split`、也没写 `## port-check: line-overlap ok`，就警告；手写的 `line_overlap_split` 数值同样报。
+  - 实机检测：用真实 GL 渲染（软件渲染走另一套切分代码）、放慢文字速度（`_preferences.text_cps`）、用固定多行的句子，第二行用另一种颜色，第一行打字期间截图，数第二行颜色的像素（应为 0），并比较本行字下缘与整句打完后是否一致；物理分辨率按用户的真实缩放（例如 2 倍）也测一遍，取整可能不同。
 - **带描边的文字整体右下偏移**：Ren'Py 给描边留边距，文字向右下移「最大描边宽度」。要和原版逐像素对位时，样式里 `xoffset` / `yoffset` 设成负的最大描边宽度。
 - **自制 TTF 行高多 1px**：ascent / descent 在目标字号下不是整数像素时会被各自取整。选 UPM 让两者都是整数，例如 28px 用 UPM 1400、1200 / 200。
 - **按语言 / 模式切字体**：在 `translate None python:` 和 `translate japanese python:` 块里调用一个设置样式的函数（切语言时会重跑）。运行中切换模式就改 persistent 后调 `renpy.change_language(当前语言, rebuild=True)`。`config.change_language_callbacks` 在 8.5 里没有任何调用点，挂上去不会执行。去掉某语言的 `translate <语言> style` 块，否则它会盖掉函数设的字体。
