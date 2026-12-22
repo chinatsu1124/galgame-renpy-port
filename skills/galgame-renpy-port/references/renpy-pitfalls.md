@@ -141,6 +141,9 @@
 - 片头影片期间按右键 / Esc 会进 `_hide_windows`，影片播完停在黑屏等点击，看起来像「没有标题」：片头期间在 underlay 键表里吞掉 game_menu 事件。
 - 自定义 Esc 键表默认 `capture=True`，不处理时也会把键吞掉；改 `capture=False`，处理了才 `raise renpy.IgnoreEvent()`。
 - 标题按钮用整数 tooltip，切到另一个按元组读 `GetTooltip()` 的界面会 TypeError：同一工程里 tooltip 的类型要统一，或改用 hovered / unhovered 写自己的变量。
+- **8.5.3 网页版启动/长交互返回后报 `Possible infinite loop`（`renpy/execution.py:74`）**：8.5.3 的 `check_infinite_loop()` 在交互截止时间过期后缺少 1 秒宽限（8.6.2 才修：先设 `il_second_deadline=now+1` 并 return，1 秒内仍无推进才抛）。开场 splash 用 `call screen` 播约 6 秒 Logo 时，如果浏览器标签在后台被节流/冻结超过 50 秒（`not_infinite_loop(10)` ×5）再恢复，`Return()` 结束交互后 `scene black` 及启动语句越过 100 条检查点，就会在 `startup_splash.rpyc:60` 抛出异常。修复：在 splash 所有退出入口（点击按钮、`timer`、`dismiss`、`game_menu`）的 `Return()` 前调用 `Function(splash_keepalive)`，内部 `renpy.exports.not_infinite_loop(60)` 刷新截止时间（`action [Function(splash_keepalive), Return()]`）。**必须用平台登记的 SDK 版本（如 8.5.3）做无头 Chrome 回归**：可通过临时把 `renpy.execution.il_statements=100; il_first_deadline=time.time()-5; il_second_deadline=0` 后让定时器 `Return()` 复现同一异常，修后正常进标题；页面冻结 55–60 秒再恢复亦可测试。只在 8.6.2 上测不会发现此问题。
+- **改名/输入框点哪个框都写同一字段 + 手机键盘遮挡**：两个 `input:` 若共用默认焦点，点「名」框并不会切换 `VariableInputValue`，在姓框输 a、名框输 b 会写成姓=ab。做法：每个框绑独立 `VariableInputValue`（`default=True/False`），点框体的按钮里对对应实例 `Enable()` 并设当前框高亮/非活动压暗；触屏字符键盘 `_touch_keyboard` 出现时，把整个改名对话框下移到键盘区域下方（输入行与「初期设定/决定/关闭」都要可见可点）。另加可见的「中文输入」按钮调用 `renpy.input`（网页端 `config.web_input=True` 使用原生 HTML input，支持 IME/粘贴），并用 `TEXTINPUT` 事件及实际中文输入回归姓名两栏不串写；网页端 `renpy.input` 的原生 `<input>` 细节见本文件「存档与状态」中 `config.web_input` 条目。
+- **仅靠右键/Esc 的菜单手机出不来**：对话/选项界面放一个可见的右上角「菜单」键（`hud_menu_button` → `hud_menu`：继续/设置/历史/保存/读取/返回标题），同时把底栏快捷按钮命中区扩大（例如 11 个连续 70px 高分区 y=650–720，图标/底图坐标不动，整条底栏用挡板拦截），不要靠移动原版图片做热区；标题页也提供可见「设置」「说明」按钮。
 - 定义了 `label main_menu` 会替换掉主菜单界面；标题 BGM 之类放在 `label before_main_menu`。
 
 ## 界面
@@ -170,6 +173,8 @@
 - **`Show` 同一 screen 换参数不会重置 `default` 变量**：从 CG A 打开 viewer 再点 CG B 时，`default frame = 0` 还是上次的值，画面停在上次的帧。换内容要先 `Hide` 再 `Show`（必要时分两次交互），或每次用不同 screen tag；不要只改传入参数就指望状态归零。
 - **按钮事件里调用会交互的函数崩溃**：`renpy.movie_cutscene` / `renpy.pause` 等在按钮 `Function` 里调用会嵌套 `ui.interact` 报错。鉴赏里播影片用 `Replay("播放用 label", scope={…})` 进独立上下文；回想结束后恢复音乐用 `config.after_replay_callback`。
 - **每 20ms 轮询的 timer 让界面卡顿**：`Function(..., _update_screens=False)`，真有变化时再 `renpy.restart_interaction()`。
+- **网页版正文图和语音要翻页后才开始下载/起播**：除了给 `topbar_watch` 之类 0.05s 轮询 `Function` 加 `_update_screens=False` 外，可在生成器产出前瞻表（`game/data/prefetch_lookahead.json`：每句之后 3 行的背景合成图 + 最多 4 条语音），在 `screen say` 的 `on "show"` 中按当前行调用 `Function(prefetch_ahead)`；网页端（`renpy.emscripten`）对尚未在内存文件系统的资源调用 `renpy.webloader.enqueue(relpath, "image"/"voice")`。**`on "show"` 调用的 `Function` 必须返回 `None`**——返回 0/非 None 会结束当前交互（报 `EndInteraction: 0`），图片/语音反而来不及预取。
+- **首包太大**：`progressive_download.txt` 把 `ui/map/**`、`ui/favor/**`（地图/好感度等非首屏大图）以及 SE、普通 BGM、语音移出首包；音频先用 `- music <目录>/**` 排除再用 `+ voice` 归类，UI 标题/对话/存读档图留首包。用 8.5.3 `web_build` 实测 `game.zip` 大小与 `game/renpyweb_remote_files.txt` 分类，别只按规则文件估算。
 - `config.context_callback`：进入新上下文（打开存读档 / 设置等菜单）时调用。原版「开菜单前先把定时演出结算掉」可以用它置标志，回到正文第一次轮询时一次落地；不要在回调里直接改画面（那是菜单上下文的场景表，回来就丢了），也不要在 screen 的 timer / `Function` 里起新交互（`renpy.pause`）。
 - `vbar` 缺省上端是最大值；履历滚动条（上端 = 最早）要 `bar_invert True`，配 `ScreenVariableValue(..., step=1, force_step=True)` 得到整数行号。
 - **触屏 / 安卓上自制快捷栏点不到**：SDK 模板 `screens.rpy` 里有一份 `variant "touch"` 的 `screen quick_menu`（英文 Back / Skip / Auto / Menu），只在触屏变体生效，桌面上看不到，会盖在自制按钮条上。用自制快捷栏时把模板的这一块删掉，并在触屏变体下截一张图确认。
@@ -215,6 +220,7 @@
 ## 渲染与图像预测
 
 - **网页版视频全黑**：Transform 里显式 `nearest False` 时，网页版视频纹理整片黑。复位采样用 `nearest None`。
+- **网页版首屏/后续图每张先显示占位图或翻页后才请求**：见上文「渲染与图像预测」的预取条目；并在目标平台 SDK 版本（如 8.5.3）的 `web_build` 里验证 `game.zip` 内首包图像与 `renpyweb_remote_files.txt` 远程清单。
 - 点采样（`nearest True`、关 mipmap、`subpixel False`）只给立绘和静态背景；动态缩放、视频、粒子、遮罩过渡不要用。
 - 无头 / 软件渲染器下，ImageDissolve、混合模式、整屏 alpha 等 GL 效果全部降级，看起来对不代表 GL 下对——效果类问题要用真实 GL 验证（离屏窗口）。
 - **自定义着色器取不到 sampler2D 统一量**（ShaderError / KeyError）：查表类滤镜改成多项式系数，用 vec4 统一量传入。

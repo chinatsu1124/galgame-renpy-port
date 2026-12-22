@@ -4,6 +4,8 @@
 
 **冒烟要有断言。** 只截图、事后靠人看的冒烟，漏掉过「没有标题页」「按钮点了没反应」「回归脚本实际测了 0 条」。每一步写明预期（当前界面是谁、music 通道在放哪首、存读档前后语句一致），不符就写失败标记并以非 0 退出；启动器对超时、崩溃、新生成的 traceback 同样返回非 0。
 
+**验证全程离屏，所有输出只进项目文件夹。** 不占用用户主屏幕、不抢焦点、不自动弹可见窗口；Windows 启动 Ren'Py / 打包版统一设 `SDL_VIDEO_WINDOW_POS=-4000,-4000`、`SDL_WINDOW_NO_ACTIVATION_WHEN_SHOWN=1`、`SDL_AUDIODRIVER=dummy`，网页版用独立 `userDataDir` 的无头浏览器（可加 SwiftShader）。确实需要用户屏幕上可见窗口/真实鼠标时，先征得用户同意并约定时间，不能自行切过去。测试脚本、截图、日志、浏览器 profile、本地服务日志、失败 traceback 备份一律写进用户指定的项目目录（推荐项目内 `work/`）；不得写到系统临时目录、桌面、主目录或别的盘，确需目录外路径先征得同意。测试完清理临时 profile / 服务 / 大文件，凭据文件用完立即删除。
+
 ## 1. 静态检查
 
 - Ren'Py lint：Windows 上用 SDK 自带 python（`lib\py3-windows-x86_64\python.exe renpy.py <工程> lint`），`renpy.exe lint` 不输出任何内容。
@@ -21,7 +23,7 @@
 
 ## 2. 离屏 GL 冒烟
 
-- `scripts/common/gl_run.py <工程> KEY=VAL ...`：真实 GL 渲染，窗口放在屏幕外、不抢焦点、哑音频。**按返回码判定**：0 正常、124 超时、2 运行期间新生成了 traceback.txt / errors.txt、1 输出或 log.txt 里有 `SMOKE-FAIL`、3 进程非 0 退出（最后一行 `GL_RUN_RESULT <码>`）。以前的版本超时、崩溃都返回 0，「冒烟通过」其实什么都没证明。
+- `scripts/common/gl_run.py <工程> KEY=VAL ...`：真实 GL 渲染，窗口放在屏幕外、不抢焦点、哑音频（`SDL_VIDEO_WINDOW_POS=-4000,-4000`、`SDL_WINDOW_NO_ACTIVATION_WHEN_SHOWN=1`、`SDL_AUDIODRIVER=dummy`；离屏启动前后不要调用任何会把窗口挪回可见桌面的接口）。**按返回码判定**：0 正常、124 超时、2 运行期间新生成了 traceback.txt / errors.txt、1 输出或 log.txt 里有 `SMOKE-FAIL`、3 进程非 0 退出（最后一行 `GL_RUN_RESULT <码>`）。以前的版本超时、崩溃都返回 0，「冒烟通过」其实什么都没证明。
 - 交付前的整套检查用 `scripts/renpy_accept/`：验收爬行器（真实输入把每个界面点一遍、触屏能否退出、存读档往返、回标题 BGM）+ 闸门（lint → 项目静态检查 → 爬行 → 断言冒烟 → 记内容哈希）。见该目录 README。
 - 在工程里放一个只在开发时存在的 `zz_*_smoke.rpy`（打包时排除），读环境变量决定行为，例如：
   - 从某个 label 开始自动前进 N 句，每 K 句截图；
@@ -114,6 +116,8 @@
 - puppeteer 驱动 Chrome 测加载和点击延迟；CPU 降速 + 手机尺寸近似低端机。
 - 一闪而过的问题（过渡中错位、闪黑）：用 CDP `Page.startScreencast` 在每次点击后录 2～3 秒逐帧存图，再用脚本找异常帧（例如逐帧定位对话框边框所在的行），比肉眼看录屏可靠。浏览器用独立的 userDataDir，跑在后台，不占用户桌面。
 - 真机：特写 / 大图多的场景走一遍，看是否崩溃。
+- **用平台登记的 Ren'Py 版本构建验证**：本地 SDK 可能是 8.6.2，而平台按登记的 8.5.3 构建。两者引擎行为有差异（实测 8.5.3 的看门狗 bug 见下），至少用目标版本 SDK 跑一次 `web_build` + 无头 Chrome 进标题和关键流程；`web_build` 会覆盖工程 `.rpyc`，切回 8.6.2 测试/打包前先删掉全部 `.rpyc` 与 `game/cache/*`。
+- **8.5.3 启动/长交互看门狗回归**：8.5.3 的 `renpy/execution.py` `check_infinite_loop()` 在截止时间过期后缺少 1 秒宽限（8.6.2 已修）。开场 splash 用 `call screen` 播放约 6 秒计时交互时，如果网页标签在背景被节流/冻结超过 50 秒再返回，下一句 `scene black` 就会报 `Possible infinite loop`（行号指向 `startup_splash.rpyc` 的 `scene black`，抛出点 `renpy/execution.py:74`）。回归：在 8.5.3 无头 Chrome 打开页面后冻结页面 55–60 秒再恢复（或临时注入 `il_statements=100; il_first_deadline=time.time()-5; il_second_deadline=0` 模拟过期截止），确认能正常进标题；修复是在 splash 每个 `Return()` 前执行 `Function(keepalive)`，`not_infinite_loop(60)` 刷新截止时间。不要只在 8.6.2 本机测。
 
 ## 7. UI 状态矩阵（返工最多的部分）
 
@@ -179,8 +183,8 @@
 ## 冒烟脚本守则
 
 - 改偏好、persistent 前先深拷贝，结束时还原；存档用临时档位。
-- 不在用户的桌面上弹窗口、不动鼠标。
-- 长任务放后台，用日志标记或 PID 等待（不要 `pgrep -f`）。
+- 不在用户的桌面上弹窗口、不动鼠标；所有脚本输出/截图/profile 写到项目内 `work/`（或用户指定目录）。
+- 长任务放后台，用日志标记或 PID 等待（不要 `pgrep -f`）；结束时确认子进程真的退出。
 - 自动通跑回想：`renpy.call_replay` 结束时把 `config.skipping` 置为 `None`，下一条回想第一句台词会一直停着（没有事件就不会排跳过计时器）。每条回想前重设 `config.skipping`，并在 periodic 回调里打开跳过时 `renpy.restart_interaction()`；每条结果逐条写文件，超时时能看出停在哪一句。
 - 冒烟和爬行器用的测试开关放进 `persistent`：`store` 里的变量回到标题时会被还原。
 - 通用的界面爬行器只能发现「有 action 的控件」：没有 action 的按钮 Ren'Py 不让它获得焦点，「有音效没反应」这类缺陷抓不到；注入的点击也不会更新 `renpy.get_mouse_pos()`。爬行器报 PASS 不等于界面没问题，原版功能清单仍要逐项对。
@@ -197,6 +201,14 @@
 - 启动器只回显最后一段输出时，爬行日志会看不全：调大回显长度，或直接读 `log.txt`。
 - WSL 写 `/mnt/d` 时硬链接会退回复制，几万条语音要十几分钟：素材转换按目录拆成几个进程，界面 / 立绘 / 背景先转，先开始冒烟。
 - **从 SSH 会话里 `setsid` 起的后台任务调不了 Windows 程序**：现象：WSL 里的后台脚本 / 代理调用 `powershell.exe`、`cmd.exe`、Windows 的 `python.exe` 全部挂住超时，报 `UtilAcceptVsock ... accept4 failed 110`。原因：WSL 的 Windows 互操作靠环境变量 `WSL_INTEROP` 指向的套接字（`/run/WSL/<n>_interop`，每个会话一个）；`setsid` 起的进程继承了 SSH 会话的那个，会话一断套接字就没了。做法：后台任务的启动脚本第一条就 `export WSL_INTEROP=/run/WSL/1_interop`（长期存在的那个）；不行就逐个试 `/run/WSL/*_interop`，用 `timeout 10 cmd.exe /c echo ok < /dev/null` 找到能用的。每个新 shell 都要重新 export。
+
+## 子 agent 与后台任务收尾守则
+
+- **按需并行**：只有独立只读研究 / 独立审查 / 互不依赖的构建才开子 agent 或并行 shell；串行强依赖的任务不开，避免互相抢 `.rpyc`/存档/端口。
+- 每个后台 shell / 子 agent 启动时记下用途、PID 或 sessionID、占用的端口/输出目录；不要起「永远轮询」的空转循环，等待要有超时和退出条件。
+- **阶段结束/任务结束必查**：① 所有子 agent 已收到结果或已取消；② 无残留 `node`/`python` HTTP 服务、无头 Chrome、测试/打包/python 进程；③ 相关端口已释放；④ `work/` 下临时 profile/凭据/缓存已删；⑤ 用户主屏幕未被占用、项目外没有本次产生的文件。
+- 外层 shell 超时不等于它启动的子进程退出：Windows 下 `python -m http.server`、无头 Chrome 等可能仍存活并锁住目录（删目录报 `WinError 32` 就是典型）。收尾时按 PID/端口显式停止，再删临时目录。
+- 被停止/取消的子 agent 留下的输出目录先归档检查再清理，不要误删主证据；凭据/临时 header 文件要立即清除（Windows 注意用 `icacls` 放开删除权限后再删）。
 
 ## 多个代理并行测同一个工程
 
