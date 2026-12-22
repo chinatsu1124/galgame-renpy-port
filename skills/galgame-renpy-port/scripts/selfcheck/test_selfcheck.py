@@ -283,6 +283,12 @@ class TestRenpyBroken(Base):
         rc, js, _ = self.run_check(self.broken("sd", {"game/options.rpy": opt}), expect=1)
         self.assert_only_fail(js, "save-directory")
 
+    def test_late_save_directory(self):
+        line = 'define config.save_directory = "selfcheck-fixture-1700000000"\n'
+        late = OPTIONS.replace(line, "") + '\ninit python:\n    config.save_directory = "selfcheck-fixture-1700000000"\n'
+        rc, js, _ = self.run_check(self.broken("sdlate", {"game/options.rpy": late}), expect=1)
+        self.assert_only_fail(js, "save-directory")
+
     def test_secret_file(self):
         rc, js, _ = self.run_check(self.broken("key", {"android.keystore": b"\x00secret"}), expect=1)
         c = self.assert_only_fail(js, "hygiene")

@@ -90,6 +90,7 @@
 
 ## 存档与状态
 
+- **网页版刷新后存档全没了**：`config.save_directory` 写在 `init python` 里。Ren'Py 在 init 之前就定下存档位置，只有 `define`（或 `python early`）赶得上；晚了网页版会存到 `game/saves`，不进 IndexedDB。改成顶格的 `define`，名字不变。验证要做「存档 → 刷新页面 → 存档还在 → 读回」，只看当次能存能读发现不了。
 - **存档时报 pickle 错误**：ATL `function` 用了嵌套函数（闭包）。改成模块级函数或可 pickle 的类实例。
 - **冒烟里 `import copy` 等写进 store 的模块会让存档失败**（`Could not pickle module`）：测试脚本里不要往 store 里 import 模块，用 `dict()` / `list()` 这类内建，或把 import 放在 `python early` 的非存档命名空间里。
 - 运行时对象表只放基础类型；动画起始时间之类「进程内」的东西放在不进存档的表里，读档后按「已播完」处理。
