@@ -131,6 +131,7 @@
 - puppeteer 驱动 Chrome 测加载和点击延迟；CPU 降速 + 手机尺寸近似低端机。
 - 一闪而过的问题（过渡中错位、闪黑）：用 CDP `Page.startScreencast` 在每次点击后录 2～3 秒逐帧存图，再用脚本找异常帧（例如逐帧定位对话框边框所在的行），比肉眼看录屏可靠。浏览器用独立的 userDataDir，跑在后台，不占用户桌面。
 - 真机：特写 / 大图多的场景走一遍，看是否崩溃。
+- **后台标签页恢复**：把页面冻结 55–60 秒再恢复，确认开场和标题正常（8.5.3 会在这里报错，见 [renpy-pitfalls.md](renpy-pitfalls.md)「Possible infinite loop」）。
 - **网页版的 Python 报错只走 `console.log`**：Ren'Py web 的 traceback 以 `Full traceback:` 开头逐行打到 `console.log`（带 ANSI 色码），同时写 Emscripten FS 根目录的 `/traceback.txt`（第二次异常会覆盖它，`/log.txt` 是追加）；`console.error` 一次都不出现。页面外壳要抓报错：包住 `console.log`，看到起始标记后当场 `FS.readFile('/traceback.txt')`，再加一个低频轮询兜底。只包 `console.error` 的旧做法几乎抓不到 Python 异常。上报前脱敏：只留异常类型、截断后的消息和「文件:行号 函数」，去掉路径前缀和引号里的玩家输入，默认不传 `log.txt`。不需要重建作品，改入口页即可。
 - **回调里同步读未下载的文件**：网页版的渐进下载会让 `renpy.open_file()` 读还在服务器上的文件时抛 `renpy.webloader.DownloadNeeded`。引擎自己播放时会接住并排队下载，作品自己的代码（语音回调里读原始 ogg 做变调之类）不会；而错误画面出现时语音回调又被调用一次，于是二次异常、整个游戏退出。回调里要捕获它（放原声、顺手排队下载），整个回调再包一层 `except Exception`。
 
@@ -218,6 +219,12 @@
 - 启动器只回显最后一段输出时，爬行日志会看不全：调大回显长度，或直接读 `log.txt`。
 - WSL 写 `/mnt/d` 时硬链接会退回复制，几万条语音要十几分钟：素材转换按目录拆成几个进程，界面 / 立绘 / 背景先转，先开始冒烟。
 - **从 SSH 会话里 `setsid` 起的后台任务调不了 Windows 程序**：现象：WSL 里的后台脚本 / 代理调用 `powershell.exe`、`cmd.exe`、Windows 的 `python.exe` 全部挂住超时，报 `UtilAcceptVsock ... accept4 failed 110`。原因：WSL 的 Windows 互操作靠环境变量 `WSL_INTEROP` 指向的套接字（`/run/WSL/<n>_interop`，每个会话一个）；`setsid` 起的进程继承了 SSH 会话的那个，会话一断套接字就没了。做法：后台任务的启动脚本第一条就 `export WSL_INTEROP=/run/WSL/1_interop`（长期存在的那个）；不行就逐个试 `/run/WSL/*_interop`，用 `timeout 10 cmd.exe /c echo ok < /dev/null` 找到能用的。每个新 shell 都要重新 export。
+
+## 后台进程收尾
+
+- 启动时记下 PID、端口和输出目录；等待要有超时和退出条件，不要无限轮询。
+- **外层命令超时不等于子进程退出**：`python -m http.server`、无头浏览器会继续占着端口和目录（Windows 上删目录报 `WinError 32` 多半是这个原因）。结束前按 PID 停掉自己启动的进程，确认端口已释放，再删临时目录。
+- 子代理被取消后，先看它的输出目录里有没有要留的证据，再清理。测试用过的凭据文件立即删除。
 
 ## 多个代理并行测同一个工程
 

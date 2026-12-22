@@ -8,6 +8,8 @@
 - 文件名建议 `游戏名-v版本-平台.扩展名` + `SHA256SUMS.txt`。
 - 手机桌面只显示 5～6 个字：安卓 `android.json` 的 `name` 和 iOS「添加到主屏幕」名用短名；电脑窗口标题 / 网页 `<title>` 用完整 `config.name`。
 
+- **用实际发布的那一版 SDK 验证网页版**：托管站可能按作品登记的版本构建，和本机 SDK 不同，引擎行为也会不同（例子见 [renpy-pitfalls.md](renpy-pitfalls.md)「Possible infinite loop」）。在工程的**副本**里用那一版 `web_build`，再用无头浏览器进标题、走关键流程；不要在原工程里来回切版本，更不要为此删原工程的 `.rpyc`（旧存档靠它读回）。
+
 ## 构建环境
 
 - WSL 下不要在 `/mnt/c` 上直接打包（9P 慢数倍）：先把工程和 SDK 增量同步到 ext4 暂存目录。
@@ -144,6 +146,7 @@ init python:
   - 语音放在 `game/audio/voice/` → 被当成 music，永不释放，边玩边攒（几百 MB 语音就是几百 MB 内存）。**把 `+ voice game/audio/voice/**` 写在 `+ music game/audio/**` 前面不能解决**：打包器（`launcher/game/web.rpy` 的 `ProgressiveFilter.filter`）对每个音频文件先只拿 music 类规则去匹配，第一条匹配的 music 规则是 `+` 就归 music，voice 规则根本轮不到。正确写法是在 `+ music …` 前面加一条 `- music <语音目录>/**`。用真实打包器在小工程上验证过；十二部作品曾全部写错，每部有几千到几万个语音文件被归成 music。`voice` 语句预测到的语音本来就按 voice 排队，受影响最重的是用 Python 函数播语音的工程。
   - 音频放在 `game/audio` 和 `game/voice` 之外 → 全部打进 game.zip（曾出现 256MB / 733MB 的 game.zip，iOS 和部分国产浏览器下载失败）。
 - 模板见 [../templates/progressive_download.txt](../templates/progressive_download.txt)：语音目录先 `- music` 排除再 `+ voice`；标题画面首屏要用的图和 BGM 可以留在 game.zip（`-`）避免闪占位图。
+- **首包瘦身**：只留标题、对话框、存读档、设置的图和标题 BGM；地图、好感度这类非首屏大图、其余 BGM、音效都改成按需下载（音效同样先 `- music <目录>/**` 再 `+ voice <目录>/**`，播完就释放）。一部作品实测 83 MiB → 约 50 MiB。标题按钮会预测它要打开的界面，图已移出首包时，一到标题就会触发上百个下载；这些图要么留在首包，要么不让标题按钮预测。
 - 每次构建后看一眼 `game.zip` 大小（几十 MB 为宜）。
 - 每次构建后核对归类：`game.zip` 里的 `game/renpyweb_remote_files.txt` 每两行是「路径 + 类型」，语音目录下不应有 `music`。把这条做成静态检查（复刻 `filters_match` + `distribute.match` 逐个文件算），比靠人记规则顺序可靠。
 

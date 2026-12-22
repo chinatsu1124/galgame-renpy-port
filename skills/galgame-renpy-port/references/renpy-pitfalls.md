@@ -144,6 +144,10 @@
 - 片头影片期间按右键 / Esc 会进 `_hide_windows`，影片播完停在黑屏等点击，看起来像「没有标题」：片头期间在 underlay 键表里吞掉 game_menu 事件。
 - 自定义 Esc 键表默认 `capture=True`，不处理时也会把键吞掉；改 `capture=False`，处理了才 `raise renpy.IgnoreEvent()`。
 - 标题按钮用整数 tooltip，切到另一个按元组读 `GetTooltip()` 的界面会 TypeError：同一工程里 tooltip 的类型要统一，或改用 hovered / unhovered 写自己的变量。
+- **网页版切到后台再回来报 `Possible infinite loop`（8.5.3）**：8.5.3 的 `check_infinite_loop()`（`renpy/execution.py`）在首个截止时间过期后当场抛错，8.6.2 里已改成再给 1 秒宽限；8.5.3 还把检查间隔从 1000 条语句降到 100 条，更容易碰上。典型场景：开场用 `call screen` 播几秒的 logo，标签页在后台被冻结将近一分钟，恢复后交互一结束，后面的语句就报错。
+  - 做法：开场界面的每个退出入口（按钮、`timer`、`dismiss`、`game_menu`）在 `Return()` 之前先刷新截止时间：`action [Function(splash_keepalive), Return()]`，函数里调 `renpy.not_infinite_loop(60)`，不要返回值。
+  - 复现：冻结页面 55–60 秒再恢复；或者把 `renpy.execution` 的 `il_statements` 设成 100、`il_first_deadline` 设成过去的时间、`il_second_deadline` 设成 0，再让界面返回。只在 8.6.2 上测发现不了。
+- **网页版开场收不到第一下按键**：浏览器的 `#presplash` 移除到开场界面出现之间约有 0.2 秒空档，这时的按键会丢，自动冒烟容易误判成「跳不过开场」。冒烟等开场界面出现后再发键。
 - 定义了 `label main_menu` 会替换掉主菜单界面；标题 BGM 之类放在 `label before_main_menu`。
 
 ## 界面
@@ -174,6 +178,7 @@
 - **按钮事件里调用会交互的函数崩溃**：`renpy.movie_cutscene` / `renpy.pause` 等在按钮 `Function` 里调用会嵌套 `ui.interact` 报错。鉴赏里播影片用 `Replay("播放用 label", scope={…})` 进独立上下文；回想结束后恢复音乐用 `config.after_replay_callback`。
 - **`Replay` 默认「标签没看过就不可点」**（`locked=None`）：做鉴赏回想要写 `locked=False`。回放是独立上下文，读不到点击前 `SetVariable` 的值，变量用 `scope=` 传进去。
 - **记录「看过的 CG」不必改生成器**：往 `config.all_character_callbacks` 挂回调，每句台词开始时读 `renpy.game.context().scene_lists` 里当前显示的图，写进 persistent。
+- **两个输入框（姓 / 名）的内容串到一起**：两个 `input` 共用默认焦点时，点第二个框并不会切换输入目标。每个框用独立的 `VariableInputValue`（只有一个 `default=True`），点框时对对应的实例调 `Enable()`，并把当前框高亮。触屏键盘（`_touch_keyboard`）弹出时，输入行和确定 / 取消按钮要移到键盘挡不到的位置。网页版的中文输入见「存档与状态」里 `renpy.input` 那条。
 - **每 20ms 轮询的 timer 让界面卡顿**：`Function(..., _update_screens=False)`，真有变化时再 `renpy.restart_interaction()`。
 - `config.context_callback`：进入新上下文（打开存读档 / 设置等菜单）时调用。原版「开菜单前先把定时演出结算掉」可以用它置标志，回到正文第一次轮询时一次落地；不要在回调里直接改画面（那是菜单上下文的场景表，回来就丢了），也不要在 screen 的 timer / `Function` 里起新交互（`renpy.pause`）。
 - `vbar` 缺省上端是最大值；履历滚动条（上端 = 最早）要 `bar_invert True`，配 `ScreenVariableValue(..., step=1, force_step=True)` 得到整数行号。
@@ -229,6 +234,7 @@
 - **`AlphaMask` 只用遮罩的 alpha**：灰度遮罩图（不透明 RGB）先把红通道写进 alpha：`im.MatrixColor(Image(mask), im.matrix(0,0,0,0,1, 0,0,0,0,1, 0,0,0,0,1, 1,0,0,0,0))`（ImageDissolve 内部也是这么做的）。
 - `Displayable.visit()` 要返回 displayable 列表，返回路径字符串会出错。
 - **每张新图都卡一下 / 网页版每张图都先糊后清**：Ren'Py 只预测原生 `show` / `scene` 语句和界面（往后看 `config.predict_statements` = 32 条）。画面由 `$ 运行时函数(...)` 驱动时预测器什么都看不到，每张图都是显示那一刻才加载；网页版图片按需下载，没下完先显示 `_placeholders/` 里的低分辨率占位图（马赛克），下完再换。做法：在 `config.predict_callbacks`（每次交互都跑；网页端空闲帧几乎不进 expensive 那条路）里从当前语句往后走几句台词，把后面 `$` 语句的字面量参数解析成图片文件，交给 `renpy.display.predict.displayable()`；或者把运行时调用做成带 `predict` 的自定义语句。只做预测，不执行剧本代码。resolver 要调用运行时自己的「名字 → 文件」函数、返回和运行时同一种 displayable（缓存键才对得上），且不能带 `renpy.image_size` 这类同步解码。用 `config.debug_image_cache` 跑同一段剧情比较 `Total Miss` 条数来验证（六部作品实测正篇与回想的剧情图 miss 从几十到两百多降到 0–3；网页端合成工程先糊后清 64/64 → 2/64）。现成的通用实现：`scripts/renpy_predict/`（`port_predict.rpy` + 每作一个 resolver）。**回想（`renpy.call_replay`）是嵌套上下文**：SDK 的预测协程在 `len(contexts) >= 2` 时不调 `config.predict_callbacks`，只预测父上下文的画面，所以只挂这两个回调的话回想里等于没预测（实测某回想 30 句 miss 9 条，自动推进还极慢）；要另外包一层 `config.predict_statements_callback`（任何上下文每次交互都会调），嵌套时在那里做同一步。包这一层的 `init` 优先级不能超过 999：超出 −999…999 的范围 lint 会报 error。
+- **网页版语音翻到那一句才开始下载**：生成器产出「每句之后几条语音」的前瞻表，在 `screen say` 的 `on "show"` 里对还不在内存文件系统里的文件调 `renpy.webloader.enqueue(relpath, "voice", None)`（只在 `renpy.emscripten` 下）。**三个参数都是必填**（8.5.2 / 8.5.3）；队列里的语音超过 `config.predict_statements` 条后，新的会被丢掉，所以只提前取几条。`Function` 调用的函数必须返回 `None`，返回别的值会直接结束当前交互。图片用上一条的预测，不要另做一套。
 - **网页版提前下好的图偶尔又变回占位图**：下载完成后 SDK 只把缓存里的占位图作废，要等下一次预测 / 显示才解码真图；真文件约 70 秒后从内存文件系统删除，但删除循环写在 `process_downloaded_resources` 的 `if not queue: return` 之后，只在还有别的下载没完成时才跑。所以平时慢慢读不会丢图；「一句停很久 + 期间有下载一直没完成（大 BGM、卡住的请求）」时才会。包一层 `renpy.exports.flush_cache_file`：作废之后立刻对那几个缓存项 `renpy.display.im.cache.get(图, predict=True, texture=True)`（实测这种情形 1/64 → 0/64，不增加卡顿）。
 
 ## 发行包

@@ -1,11 +1,11 @@
 ---
 name: galgame-renpy-port
-description: 把 Galgame / 视觉小说从原引擎（YU-RIS / YSTB / YCG / YPF、QLiE、KiriKiri Z / KAG / KAGEX、Entis GLS / Cotopha，以及其他未知引擎）转译成原生 Ren'Py 工程，并在网页、电脑、手机上发布。覆盖解包、文件名还原、反编译系统脚本、写《引擎语义》、剧本生成器 + 运行时、原版界面复刻、对照原版验收、Ren'Py 多平台 / 网页打包。Use when porting a visual novel / galgame to Ren'Py, converting engine scripts (YU-RIS .ypf/.ybn, QLiE .s/.b ABMP, KiriKiri XP3 / TJS2 / PSB .scn / TLG, Entis NOA / CSX, Unity AssetBundle / IL2CPP), building a scenario generator, or debugging Ren'Py port issues such as layout offsets, transitions, web memory, save pickling.
+description: 把 Galgame / 视觉小说从原引擎（YU-RIS / YSTB / YCG / YPF、QLiE、KiriKiri Z / KAG / KAGEX、Entis GLS / Cotopha、KaGuYa，以及其他未知引擎）转译成原生 Ren'Py 工程，并在网页、电脑、手机上发布。覆盖解包、文件名还原、反编译系统脚本、写《引擎语义》、剧本生成器 + 运行时、原版界面复刻、对照原版验收、Ren'Py 多平台 / 网页打包。Use when porting a visual novel / galgame to Ren'Py, converting engine scripts (YU-RIS .ypf/.ybn, QLiE .s/.b ABMP, KiriKiri XP3 / TJS2 / PSB .scn / TLG, Entis NOA / CSX, KaGuYa LINK6 .arc / .scr, Unity AssetBundle / IL2CPP), building a scenario generator, or debugging Ren'Py port issues such as layout offsets, transitions, web memory, save pickling.
 ---
 
 # Galgame → Ren'Py 移植
 
-经验来源：六种引擎、十三部作品的完整移植——YU-RIS（一部 4.79 作品，198 章 / 3.7 万句 / 多音轨 H 语音）、QLiE（同一系列 6 部，1280×720 / 1080p）、Entis GLS / Cotopha（800×600）、KiriKiri Z 三部（KAGEX 1280×720；KAGEnvironment Steam 版 1920×1080，四语言 PSB 剧本）、Leaf LFScript（1280×720）、Artemis（1920×1080）。
+经验来源：七种引擎、十五部作品的完整移植——YU-RIS（一部 4.79 作品，198 章 / 3.7 万句 / 多音轨 H 语音）、QLiE（同一系列 6 部，1280×720 / 1080p）、Entis GLS / Cotopha（800×600）、KiriKiri Z 三部（KAGEX 1280×720；KAGEnvironment Steam 版 1920×1080，四语言 PSB 剧本）、Leaf LFScript（1280×720）、Artemis（1920×1080）、KaGuYa ADV 两部（1280×720，含地图选路线与好感度系统）。
 目标始终是**转译成原生 Ren'Py**（label / say / ATL / Screen Language），不在 Ren'Py 里写原引擎的解释器，也不把原引擎编译到 Web。
 
 > 只用于你拥有、并已获得移植 / 发布许可的作品。不要分发游戏素材、解包密钥或原版可执行文件。
@@ -42,7 +42,7 @@ description: 把 Galgame / 视觉小说从原引擎（YU-RIS / YSTB / YCG / YPF�
 | 0. 立项 | 许可、版本选择（哪一版的文本 / 素材）、语言、R18 处理、能否运行原版 | 下文 |
 | 1. 逆引擎 / 解包 / 语义 | 全部封包解出；文件名尽量还原；系统脚本反编译；写《引擎语义.md》 | [references/new-engine.md](references/new-engine.md)、各引擎参考、[templates/引擎语义.md](templates/引擎语义.md) |
 | 2. 全素材清单 | UI、CG、立绘、文本、语音五类素材全部拿到并清点；先查已有本地化素材 | [references/assets.md](references/assets.md) |
-| 3. UI 框架 | 标题、对话框、底栏、存读档、设置、鉴赏壳；原版素材/坐标/状态图 | [references/ui.md](references/ui.md) |
+| 3. UI 框架 | 标题、对话框、底栏、存读档、设置、鉴赏壳；引擎自带的系统画面（地图选择、好感度、路线图）；原版素材/坐标/状态图 | [references/ui.md](references/ui.md) |
 | 4. 剧情 + 画面 | 生成章节；主要 CG/立绘排布；背景/overlay 恢复 | [references/generator-runtime.md](references/generator-runtime.md) |
 | 5. 多音轨语音/音频 | 普通 voice、H 层 ops、BGM duck/循环、系统语音 | [references/engine-yuris.md](references/engine-yuris.md)（YU-RIS 经验）、[references/assets.md](references/assets.md) |
 | 6. 设置与功能 1:1 | 自动模式、已读颜色、语音长高亮、全部退出路径、鉴赏行为 | [references/ui.md](references/ui.md)、[references/renpy-pitfalls.md](references/renpy-pitfalls.md) |
@@ -66,7 +66,7 @@ Ren'Py 本身的坑集中在 [references/renpy-pitfalls.md](references/renpy-pit
 ### 1.1 识别与解包
 
 1. 看文件特征识别引擎（[references/new-engine.md](references/new-engine.md) 有特征表）：
-   YU-RIS = `*.ypf` + `*.ybn`（YSTB），`.png` 实际是 YCG；QLiE = `GameData/*.pack`（尾部 `FilePackVer`）；KiriKiri = `*.xp3` + `*.tjs` / `*.ks` / `*.scn`；Entis = `*.noa` + `*.csx`；Unity = `UnityPlayer.dll` + `<游戏>_Data/`（资源容器、代码后端、剧情框架要分别认，见 [references/engine-unity.md](references/engine-unity.md)）。
+   YU-RIS = `*.ypf` + `*.ybn`（YSTB），`.png` 实际是 YCG；QLiE = `GameData/*.pack`（尾部 `FilePackVer`）；KiriKiri = `*.xp3` + `*.tjs` / `*.ks` / `*.scn`；Entis = `*.noa` + `*.csx`；KaGuYa = `*.arc`（`LINK6`）+ `params.dat` + `message.dat`；Unity = `UnityPlayer.dll` + `<游戏>_Data/`（资源容器、代码后端、剧情框架要分别认，见 [references/engine-unity.md](references/engine-unity.md)）。
 2. 先用现成工具（GARbro、arc_unpacker、引擎专用 dump 工具），解不开再自己按 exe 反编译写解包器。
 3. **文件名还原**：加密封包常常只存哈希。字典来源依次是剧本里出现的全部字符串（加常见扩展名）、命名规律展开（立绘 `<基名>_<档>_<图层号>`、CG 加 `large_` / `thum_` 前缀）、UI 布局表里的文件名列。还原不了的按内容和引用关系认。
 4. 清点：统计各类格式和数量，标出私有格式（TLG、DPNG、ERI、ABMP、YCG……）。
@@ -100,6 +100,7 @@ Ren'Py 本身的坑集中在 [references/renpy-pitfalls.md](references/renpy-pit
 ## 外部协作（另一个模型做只读研究和审查）
 
 - 大块的规格研究（渲染几何、界面坐标与行为、流程图 / 鉴赏规则、私有动画格式）可以并行交给其他模型做**只读**研究：任务书写清数据位置、要回答的问题、输出格式（带文件:行号出处、不确定项单列）。
+- 相互独立的研究和审查才并行；强依赖的改动、会写同一个工程的测试不要拆（会互相覆盖 `.rpyc` 和存档）。启动过的子代理、后台进程在结束前清点关闭，见 references/verification.md「后台进程收尾」。
 - 每写完一批运行时 / 界面代码，交给另一个模型做只读审查，改完再请它逐条核对一轮（见 references/verification.md「没有原版可跑时」）。
 - 用命令行代理时注意：任务书要从标准输入或参数完整传进去（后台脚本里 `cmd < /dev/null` 会把管道进来的任务书吞掉）；等它结束要看进程，不要 grep 日志里的「DONE」（日志里可能就有这个词）。
 
@@ -108,6 +109,7 @@ Ren'Py 本身的坑集中在 [references/renpy-pitfalls.md](references/renpy-pit
 - **阶段 3 · 原版界面**：所有界面直接用原版的图片和坐标（从布局文件 / 反编译读，不要量截图）。`button:` 一律写 `padding (0, 0)`；全屏点击层写好 `xysize`。详见 [references/ui.md](references/ui.md)。
 - **阶段 4 · 生成器和运行时分工**：生成器只做翻译（命令 → 运行时调用 + `say`），每句台词带固定 id（`id line_123` 之类），各语言用 `translate` 块按同一 id 对上；演出语义放在运行时 `.rpy`，生成器不写死具体某一章的特例。
 - **阶段 4 · 状态驱动不等于全走运行时**：引擎是「对象 + 属性」模型的（QLiE、KAGEX、YU-RIS），由**生成器**跟踪对象表、算出每句的目标画面，输出原生 `show … at …` / `with`；不要把每条命令硬翻成一行 ATL，也不要把整份状态更新原样丢给运行时函数去解释（红线 9）。
+- **阶段 4 · 系统画面参与剧情分派**：地图选择、好感度这类画面的返回值决定走哪条线，要按原版脚本接回去（打开画面 → 写返回值 → 脚本继续分派），不要做成直接跳个人线的菜单；路线规则没有原版证据就不加。实例见 [references/engine-kaguya.md](references/engine-kaguya.md)「地图与路线系统」。
 - **阶段 4 · CG / 立绘排布**：先对关键构图（含两种以上姿势、换背景、overlay），确认锚点、缩放档和图层顺序后再全量铺开；立绘用独立 tag，不要互相覆盖。
 - **阶段 5 · 多音轨语音**：普通 voice、H 层 ops、系统语音分开处理；H 层默认循环，停止时不 seek 回开头，BGM 要 duck / 恢复；先写校验器再批量生成。详见 [references/engine-yuris.md](references/engine-yuris.md)。
 - **阶段 6 · 设置 1:1**：自动速度、已读颜色、文字速度、语音长高亮、退出确认都要有真实的运行时消费者，不能只改 persistent。常见返工点见 [references/renpy-pitfalls.md](references/renpy-pitfalls.md)。
@@ -135,7 +137,7 @@ Ren'Py 本身的坑集中在 [references/renpy-pitfalls.md](references/renpy-pit
 
 ## 文件索引
 
-- 引擎参考：[engine-yuris.md](references/engine-yuris.md)（YU-RIS / YSTB / YCG / YPF）、[engine-qlie.md](references/engine-qlie.md)、[engine-kirikiri.md](references/engine-kirikiri.md)、[engine-entis.md](references/engine-entis.md)、[engine-artemis.md](references/engine-artemis.md)、[engine-bgi.md](references/engine-bgi.md)（含民间汉化提取）、[engine-leaf.md](references/engine-leaf.md)、[engine-unity.md](references/engine-unity.md)（Unity，整理自外部教程）、[new-engine.md](references/new-engine.md)（未知引擎怎么下手）
+- 引擎参考：[engine-yuris.md](references/engine-yuris.md)（YU-RIS / YSTB / YCG / YPF）、[engine-qlie.md](references/engine-qlie.md)、[engine-kirikiri.md](references/engine-kirikiri.md)、[engine-entis.md](references/engine-entis.md)、[engine-artemis.md](references/engine-artemis.md)、[engine-bgi.md](references/engine-bgi.md)（含民间汉化提取）、[engine-leaf.md](references/engine-leaf.md)、[engine-kaguya.md](references/engine-kaguya.md)（KaGuYa / LINK6，含地图与好感度系统）、[engine-unity.md](references/engine-unity.md)（Unity，整理自外部教程）、[new-engine.md](references/new-engine.md)（未知引擎怎么下手）
 - 通用参考：[assets.md](references/assets.md)、[generator-runtime.md](references/generator-runtime.md)、[ui.md](references/ui.md)、[verification.md](references/verification.md)、[acceptance.md](references/acceptance.md)（交付前验收表）、[packaging-desktop.md](references/packaging-desktop.md)、[packaging-web.md](references/packaging-web.md)、[renpy-pitfalls.md](references/renpy-pitfalls.md)
 - 模板：[templates/引擎语义.md](templates/引擎语义.md)、[templates/移植进度总览.md](templates/移植进度总览.md)、[templates/progressive_download.txt](templates/progressive_download.txt)
 - 脚本：[scripts/README.md](scripts/README.md)

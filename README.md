@@ -4,7 +4,7 @@ English | [简体中文](README.zh-CN.md)
 
 An [Agent Skill](https://agentskills.io) that guides AI coding agents (Claude Code and others) through porting galgames / visual novels from their original engine to a native Ren'Py project, and packaging it for desktop, mobile and the web.
 
-It distills full ports of thirteen titles across six engines: YU-RIS (one title, 198 chapters and multi-track H-scene voice), QLiE (six titles in one series), Entis GLS / Cotopha (one title), KiriKiri Z (three titles, including four-language KAGEX and KAGEnvironment Steam FullHD builds), Leaf LFScript (one title) and Artemis (one title).
+It distills full ports of fifteen titles across seven engines: YU-RIS (one title, 198 chapters and multi-track H-scene voice), QLiE (six titles in one series), Entis GLS / Cotopha (one title), KiriKiri Z (three titles, including four-language KAGEX and KAGEnvironment Steam FullHD builds), Leaf LFScript (one title), Artemis (one title) and KaGuYa ADV (two titles, including map-based routes and affection systems).
 
 > The skill body (`SKILL.md`, references, templates) is written in Chinese. The description includes English keywords, so it triggers on English requests as well, and agents can read it either way.
 
@@ -22,7 +22,7 @@ npx skills add chinatsu1124/galgame-renpy-port
 ```
 
 This uses the [skills](https://github.com/vercel-labs/skills) CLI, which supports Claude Code, Codex, Cursor and others. You can also copy `skills/galgame-renpy-port/` into `~/.claude/skills/` by hand.
-After installing, the skill loads automatically when a conversation mentions porting a visual novel, QLiE / KiriKiri / Entis, or Ren'Py porting problems.
+After installing, the skill loads automatically when a conversation mentions porting a visual novel, QLiE / KiriKiri / Entis / KaGuYa, or Ren'Py porting problems.
 
 ## Getting started after installing
 

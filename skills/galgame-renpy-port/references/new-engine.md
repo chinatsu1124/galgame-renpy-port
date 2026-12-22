@@ -7,6 +7,7 @@
 | `GameData/*.pack`，尾部 `FilePackVer` | QLiE | [engine-qlie.md](engine-qlie.md) |
 | `*.xp3`、`*.tjs`、`*.ks`、`*.scn`、`*.tlg` | KiriKiri 2 / Z（KAG / KAGEX） | [engine-kirikiri.md](engine-kirikiri.md) |
 | `*.noa`、`*.csx`、`*.eri` | Entis GLS（Cotopha） | [engine-entis.md](engine-entis.md) |
+| `*.arc`（魔数 `LINK6`）+ `params.dat` + `message.dat` | KaGuYa ADV | [engine-kaguya.md](engine-kaguya.md) |
 | `*.arc` + `Rio.arc` / `*.ws2` | AdvHD / Willplus | GARbro 支持封包 |
 | `*.pfs`、`*.ast`、`*.ipt` | Artemis | 剧本是 Lua 系明文 |
 | `Scene.pck`、`Gameexe.dat`、`*.ss` | SiglusEngine | 剧本是字节码 |

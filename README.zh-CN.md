@@ -4,7 +4,7 @@
 
 一个 [Agent Skill](https://agentskills.io)：指导 AI 编程助手（Claude Code 等）把 Galgame / 视觉小说从原引擎转译成原生 Ren'Py 工程，并打包到电脑、手机和网页。
 
-经验来自六种引擎、十三部作品的完整移植：YU-RIS（1 部，198 章，多音轨 H 语音）、QLiE（同一系列 6 部）、Entis GLS / Cotopha（1 部）、KiriKiri Z（3 部，含四语言的 KAGEX 与 KAGEnvironment Steam FullHD 版）、Leaf LFScript（1 部）、Artemis（1 部）。
+经验来自七种引擎、十五部作品的完整移植：YU-RIS（1 部，198 章，多音轨 H 语音）、QLiE（同一系列 6 部）、Entis GLS / Cotopha（1 部）、KiriKiri Z（3 部，含四语言的 KAGEX 与 KAGEnvironment Steam FullHD 版）、Leaf LFScript（1 部）、Artemis（1 部）、KaGuYa ADV（2 部，含地图选路线与好感度系统）。
 
 ## 内容（`skills/galgame-renpy-port/`）
 
@@ -20,7 +20,7 @@ npx skills add chinatsu1124/galgame-renpy-port
 ```
 
 （[skills](https://github.com/vercel-labs/skills) CLI，支持 Claude Code、Codex、Cursor 等。）也可以手动把 `skills/galgame-renpy-port/` 复制到 `~/.claude/skills/`。
-之后在对话里提到移植视觉小说、QLiE / KiriKiri / Entis、Ren'Py 移植问题时会自动加载。
+之后在对话里提到移植视觉小说、QLiE / KiriKiri / Entis / KaGuYa、Ren'Py 移植问题时会自动加载。
 
 ## 装完之后怎么开始
 
