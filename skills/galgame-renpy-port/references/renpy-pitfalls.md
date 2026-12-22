@@ -29,10 +29,11 @@
 - **`substitute False` 同时关掉了翻译**：需要翻译、又不能让 `[ ]` 被当插值的文字（数据里的标题、含方括号的界面字），先显式 `renpy.translate_string(s)`，再交给 `text … substitute False`；否则切到别的语言还是源语言。
 - **字体太大**：按全部剧本 + 界面字符串 + 常用标点用 fontTools 裁子集（思源黑体三种 37 MB → 6 MB）；改了文字要重裁。
 - 描边 + 阴影：`outlines [(1, "#00000050", 1, 2), (1, "#000000", 0, 0)]` = 1px 描边 + 偏移 (1,2) 的半透明阴影。
-- **逐字显示时下一行的描边顶部提前露出来**：第一行打完、第二行还没出字时，两行之间露出一排细小的深色点（第二行字描边的顶端），整句打完就看不出来。原因：GL2 的打字机网格按行切，非末行的下沿取 `描边宽度 + line.y + line.height + line_overlap_split`（8.5.2 `renpy/text/text.py`），比行盒多出一个描边宽度；行距紧、字形顶到行框上缘时，这一条就压到下一行的描边上。`line_overlap_split` 默认 0。
-  - 做法：带描边的对白样式给负值，大约是描边宽度再加 1–2 px（用过的值：0.5–1px 描边给 -2，2px 描边给 -3；换字体或行距后重看）。`text what` 上内联写 `outlines` 的分支、NVL 样式、用 Python 建的样式要各自设到。
-  - 静态检测：查 say / nvl_dialogue 里的 `text what` 和它的样式链（含父样式），`outlines` 非空又没设 `line_overlap_split` 的就是嫌疑。
-  - 实机检测：用真实 GL 渲染（软件渲染走另一套切分代码）、放慢文字速度、用固定两行的句子，在第一行打完、第二行未出字时截图放大看两行之间。改后同一时刻再截一张对比，顺便确认本行字的下缘（g、y、逗号）没被切掉。
+- **逐字显示时两行之间的错位（下一行顶部提前露出 / 本行下沿被切）**：第一行打字时，第二行的墨迹顶端提前露出几个像素；或者反过来，第一行的 g / y / 逗号下沿被切掉，整句打完才补全。原因：GL2 逐字显示正在打第 n 行时，只画纹理的「`line.y + line.height + line_overlap_split`」以内（8.5.2 `renpy/text/text.py` 的 `get_blits` / 网格路径，网格路径再加一个描边宽度），而整段文字的纹理里第 n+1 行早已画好。负 `line_spacing` 或紧行距让相邻两行字框重叠，split 稍大就露第 n+1 行，稍小就切第 n 行。`line_overlap_split` 默认 0。
+  - **做法：用自动计算，不要手调**。`scripts/renpy_text/text_split.rpy` 的 `auto_line_overlap_split(样式名, variants)` 用 Ren'Py 自己的 Layout 和字形渲染量出一组代表字形（汉字、假名、标点、「」、拉丁字母和下行字母）含描边的墨迹上下沿，算出「本行墨迹不被切」的下限和「下一行墨迹不提前露」的上限，把 split 设在间隙正中；换字体、字号、行距、描边自动跟着变。两行墨迹本身重叠时在日志里 WARNING，不静默（先按常规汉字 / 假名取值）。每个逐字显示的对白样式都要接（screen say 的 what 样式、NVL 样式、自建样式；子样式沿用），多语言字体用 `variants` 列出。
+  - **接入时机**：init 阶段 `renpy.display.draw` 还是 None，字形缩放不对（量出来的字号偏小），所以不能在 init 里直接算；`auto_line_split_install(样式列表, variants)` 挂在 `config.interact_callbacks`，第一次交互时算。切换语言会把样式恢复成 init 备份（运行时写的属性丢失），所以每次交互检查、不一致就写回并 `style.rebuild()`（`rebuild` 只重建样式表，不恢复备份）。调用要写在 init 优先级 ≤ 999 的块里（lint 限制）。
+  - 静态检测：`scripts/selfcheck/selfcheck.py` 的 `line-split`：say / nvl_dialogue 的 `text what` 的样式链（含父样式）有 `outlines` 或负 `line_spacing`，却没接 `auto_line_overlap_split`、也没写 `## port-check: line-overlap ok`，就警告；手写的 `line_overlap_split` 数值同样报。
+  - 实机检测：用真实 GL 渲染（软件渲染走另一套切分代码）、放慢文字速度（`_preferences.text_cps`）、用固定多行的句子，第二行用另一种颜色，第一行打字期间截图，数第二行颜色的像素（应为 0），并比较本行字下缘与整句打完后是否一致；物理分辨率按用户的真实缩放（例如 2 倍）也测一遍，取整可能不同。
 - **带描边的文字整体右下偏移**：Ren'Py 给描边留边距，文字向右下移「最大描边宽度」。要和原版逐像素对位时，样式里 `xoffset` / `yoffset` 设成负的最大描边宽度。
 - **自制 TTF 行高多 1px**：ascent / descent 在目标字号下不是整数像素时会被各自取整。选 UPM 让两者都是整数，例如 28px 用 UPM 1400、1200 / 200。
 - **按语言 / 模式切字体**：在 `translate None python:` 和 `translate japanese python:` 块里调用一个设置样式的函数（切语言时会重跑）。运行中切换模式就改 persistent 后调 `renpy.change_language(当前语言, rebuild=True)`。`config.change_language_callbacks` 在 8.5 里没有任何调用点，挂上去不会执行。去掉某语言的 `translate <语言> style` 块，否则它会盖掉函数设的字体。
@@ -63,6 +64,7 @@
 - **自写着色器过渡**：照 `renpy.display.transition.Dissolve` 写一个 `Transition` 子类——`render` 里把旧图、新图依次 `blit` 进同一个 `Render`（`mesh = True`，tex0 = 旧、tex1 = 新），`add_shader` + `add_uniform("u_…", 进度)`，结束时 `self.events = True`（`less_updates` 分支也要）；用 `renpy.curry(类)` 包一层（store 里的 `renpy.curry` 是函数，不是模块）。
 - **同一立绘换表情**：用原生 `Dissolve`，不要自己叠新旧两层淡入淡出（会闪）。
 - **Movie → Movie**：新旧都是视频时才用溶解；手写双层会让旧视频重新开始。
+- **帧 / 节拍换成秒时累计取整**：原版按帧（60 Hz 等）或按权重分配总时长的动画，逐步各自取整会一步步漂（长序列末尾差出好几帧，循环越久越歪）。按「累计到第 k 步的权重 ÷ 总权重 × 总时长」算出每一步的结束时刻再取整，相邻相减得每步时长；核对最后一步正好落在总时长上，原始值和换算依据一起留在元数据里。
 - 时长为 0 的动画段要直接跳过，不能停在那一段，否则后面的线性滚动（片尾字幕）不会开始。
 - `ImageDissolve` 的软边宽度参数叫 `ramplen`；`ramp` 要传列表，传整数会报 `len()` 错。
 - `Dissolve(t)` 返回的是 Partial，没有 `.delay`；要时长自己留着原值。
@@ -89,6 +91,7 @@
 ## 存档与状态
 
 - **存档时报 pickle 错误**：ATL `function` 用了嵌套函数（闭包）。改成模块级函数或可 pickle 的类实例。
+- **冒烟里 `import copy` 等写进 store 的模块会让存档失败**（`Could not pickle module`）：测试脚本里不要往 store 里 import 模块，用 `dict()` / `list()` 这类内建，或把 import 放在 `python early` 的非存档命名空间里。
 - 运行时对象表只放基础类型；动画起始时间之类「进程内」的东西放在不进存档的表里，读档后按「已播完」处理。
 - **读档后画面缺东西**：读档只恢复存档时的显示列表，运行时自己维护的层（常驻黑底、粒子、对话框装饰）要在 `after_load` 里补。
 - **冒烟脚本污染了用户偏好**：改 `_preferences` 前深拷贝，结束时 `renpy.game.preferences = store._preferences = renpy.game.persistent._preferences = 原对象` 再保存。persistent 里的解锁状态同理。
@@ -141,9 +144,10 @@
 - 片头影片期间按右键 / Esc 会进 `_hide_windows`，影片播完停在黑屏等点击，看起来像「没有标题」：片头期间在 underlay 键表里吞掉 game_menu 事件。
 - 自定义 Esc 键表默认 `capture=True`，不处理时也会把键吞掉；改 `capture=False`，处理了才 `raise renpy.IgnoreEvent()`。
 - 标题按钮用整数 tooltip，切到另一个按元组读 `GetTooltip()` 的界面会 TypeError：同一工程里 tooltip 的类型要统一，或改用 hovered / unhovered 写自己的变量。
-- **8.5.3 网页版启动/长交互返回后报 `Possible infinite loop`（`renpy/execution.py:74`）**：8.5.3 的 `check_infinite_loop()` 在交互截止时间过期后缺少 1 秒宽限（8.6.2 才修：先设 `il_second_deadline=now+1` 并 return，1 秒内仍无推进才抛）。开场 splash 用 `call screen` 播约 6 秒 Logo 时，如果浏览器标签在后台被节流/冻结超过 50 秒（`not_infinite_loop(10)` ×5）再恢复，`Return()` 结束交互后 `scene black` 及启动语句越过 100 条检查点，就会在 `startup_splash.rpyc:60` 抛出异常。修复：在 splash 所有退出入口（点击按钮、`timer`、`dismiss`、`game_menu`）的 `Return()` 前调用 `Function(splash_keepalive)`，内部 `renpy.exports.not_infinite_loop(60)` 刷新截止时间（`action [Function(splash_keepalive), Return()]`）。**必须用平台登记的 SDK 版本（如 8.5.3）做无头 Chrome 回归**：可通过临时把 `renpy.execution.il_statements=100; il_first_deadline=time.time()-5; il_second_deadline=0` 后让定时器 `Return()` 复现同一异常，修后正常进标题；页面冻结 55–60 秒再恢复亦可测试。只在 8.6.2 上测不会发现此问题。
-- **改名/输入框点哪个框都写同一字段 + 手机键盘遮挡**：两个 `input:` 若共用默认焦点，点「名」框并不会切换 `VariableInputValue`，在姓框输 a、名框输 b 会写成姓=ab。做法：每个框绑独立 `VariableInputValue`（`default=True/False`），点框体的按钮里对对应实例 `Enable()` 并设当前框高亮/非活动压暗；触屏字符键盘 `_touch_keyboard` 出现时，把整个改名对话框下移到键盘区域下方（输入行与「初期设定/决定/关闭」都要可见可点）。另加可见的「中文输入」按钮调用 `renpy.input`（网页端 `config.web_input=True` 使用原生 HTML input，支持 IME/粘贴），并用 `TEXTINPUT` 事件及实际中文输入回归姓名两栏不串写。
-- **仅靠右键/Esc 的菜单手机出不来**：对话/选项界面放一个可见的右上角「菜单」键（`hud_menu_button` → `hud_menu`：继续/设置/历史/保存/读取/返回标题），同时把底栏快捷按钮命中区扩大（例如 11 个连续 70px 高分区 y=650–720，图标/底图坐标不动，整条底栏用挡板拦截），不要靠移动原版图片做热区；标题页也提供可见「设置」「说明」按钮。
+- **网页版切到后台再回来报 `Possible infinite loop`（8.5.3）**：8.5.3 的 `check_infinite_loop()`（`renpy/execution.py`）在首个截止时间过期后当场抛错，8.6.2 里已改成再给 1 秒宽限；8.5.3 还把检查间隔从 1000 条语句降到 100 条，更容易碰上。典型场景：开场用 `call screen` 播几秒的 logo，标签页在后台被冻结将近一分钟，恢复后交互一结束，后面的语句就报错。
+  - 做法：开场界面的每个退出入口（按钮、`timer`、`dismiss`、`game_menu`）在 `Return()` 之前先刷新截止时间：`action [Function(splash_keepalive), Return()]`，函数里调 `renpy.not_infinite_loop(60)`，不要返回值。
+  - 复现：冻结页面 55–60 秒再恢复；或者把 `renpy.execution` 的 `il_statements` 设成 100、`il_first_deadline` 设成过去的时间、`il_second_deadline` 设成 0，再让界面返回。只在 8.6.2 上测发现不了。
+- **网页版开场收不到第一下按键**：浏览器的 `#presplash` 移除到开场界面出现之间约有 0.2 秒空档，这时的按键会丢，自动冒烟容易误判成「跳不过开场」。冒烟等开场界面出现后再发键。
 - 定义了 `label main_menu` 会替换掉主菜单界面；标题 BGM 之类放在 `label before_main_menu`。
 
 ## 界面
@@ -172,9 +176,10 @@
 - **CG 鉴赏切差分时报 `unexpected keyword argument '_transition'`**：`Show` / `Hide` 的转场参数叫 `transition`，`ShowMenu` 的才叫 `_transition`。给 `Show` 写 `_transition=` 会被当成界面参数传进 screen，lint 查不出来，要点到第二张才报错。写 `Show("cg_view", transition=Dissolve(…), ids=ids, k=k + 1)`。鉴赏冒烟要全解锁后点一个有多张差分的格子，一直点到返回列表。
 - **`Show` 同一 screen 换参数不会重置 `default` 变量**：从 CG A 打开 viewer 再点 CG B 时，`default frame = 0` 还是上次的值，画面停在上次的帧。换内容要先 `Hide` 再 `Show`（必要时分两次交互），或每次用不同 screen tag；不要只改传入参数就指望状态归零。
 - **按钮事件里调用会交互的函数崩溃**：`renpy.movie_cutscene` / `renpy.pause` 等在按钮 `Function` 里调用会嵌套 `ui.interact` 报错。鉴赏里播影片用 `Replay("播放用 label", scope={…})` 进独立上下文；回想结束后恢复音乐用 `config.after_replay_callback`。
+- **`Replay` 默认「标签没看过就不可点」**（`locked=None`）：做鉴赏回想要写 `locked=False`。回放是独立上下文，读不到点击前 `SetVariable` 的值，变量用 `scope=` 传进去。
+- **记录「看过的 CG」不必改生成器**：往 `config.all_character_callbacks` 挂回调，每句台词开始时读 `renpy.game.context().scene_lists` 里当前显示的图，写进 persistent。
+- **两个输入框（姓 / 名）的内容串到一起**：两个 `input` 共用默认焦点时，点第二个框并不会切换输入目标。每个框用独立的 `VariableInputValue`（只有一个 `default=True`），点框时对对应的实例调 `Enable()`，并把当前框高亮。触屏键盘（`_touch_keyboard`）弹出时，输入行和确定 / 取消按钮要移到键盘挡不到的位置。网页版的中文输入见「存档与状态」里 `renpy.input` 那条。
 - **每 20ms 轮询的 timer 让界面卡顿**：`Function(..., _update_screens=False)`，真有变化时再 `renpy.restart_interaction()`。
-- **网页版正文图和语音要翻页后才开始下载/起播**：除了给 `topbar_watch` 之类 0.05s 轮询 `Function` 加 `_update_screens=False` 外，可在生成器产出前瞻表（`game/data/prefetch_lookahead.json`：每句之后 3 行的背景合成图 + 最多 4 条语音），在 `screen say` 的 `on "show"` 中按当前行调用 `Function(prefetch_ahead)`；网页端（`renpy.emscripten`）对尚未在内存文件系统的资源调用 `renpy.webloader.enqueue(relpath, "image"/"voice")`。**`on "show"` 调用的 `Function` 必须返回 `None`**——返回 0/非 None 会结束当前交互（报 `EndInteraction: 0`），图片/语音反而来不及预取。
-- **首包太大**：`progressive_download.txt` 把 `ui/map/**`、`ui/favor/**`（地图/好感度等非首屏大图）以及 SE、普通 BGM、语音移出首包；音频先用 `- music <目录>/**` 排除再用 `+ voice` 归类，UI 标题/对话/存读档图留首包。用 8.5.3 `web_build` 实测 `game.zip` 大小与 `game/renpyweb_remote_files.txt` 分类，别只按规则文件估算。
 - `config.context_callback`：进入新上下文（打开存读档 / 设置等菜单）时调用。原版「开菜单前先把定时演出结算掉」可以用它置标志，回到正文第一次轮询时一次落地；不要在回调里直接改画面（那是菜单上下文的场景表，回来就丢了），也不要在 screen 的 timer / `Function` 里起新交互（`renpy.pause`）。
 - `vbar` 缺省上端是最大值；履历滚动条（上端 = 最早）要 `bar_invert True`，配 `ScreenVariableValue(..., step=1, force_step=True)` 得到整数行号。
 - **触屏 / 安卓上自制快捷栏点不到**：SDK 模板 `screens.rpy` 里有一份 `variant "touch"` 的 `screen quick_menu`（英文 Back / Skip / Auto / Menu），只在触屏变体生效，桌面上看不到，会盖在自制按钮条上。用自制快捷栏时把模板的这一块删掉，并在触屏变体下截一张图确认。
@@ -197,6 +202,8 @@
 - **按钮状态要成对**：`idle/hover/selected_idle/selected_hover` 都要给图；漏一个就会退回默认样式。不同按钮宽度通常不同，不要强行等距。
 
 ### 履历、选项、滚动
+- **多行内容放进 `button` 被截成一行高、条目互相重叠**：默认 `style button` 带固定 `ysize`（来自 gui 的按钮高度）。履历条目、可点的多行列表项要显式写 `ysize None`。
+- **自定义了文本窗，`centered` 旁白却还是另一个小窗口**：内置 `centered` 角色用自己的窗口样式（`centered_window` 等），不跟随 `say` 屏幕。要统一外观就把它并进普通文本窗，或单独按原版样式定义。
 
 - **跳到某条履历**：用 `HistoryEntry.rollback_identifier`（Rollback 记录自身的 id），不是 `record.context.identifier`。
 - **`config.history_callbacks`** 在 `history.append` 之前调用；且每句会先加一条 `kind="current"` 的临时条目，改条目只在 `kind != "current"` 时做。
@@ -216,17 +223,18 @@
 - `voice` **语句**和后面那句台词属于同一个翻译单元：翻译块里不写 voice，切语言后就没语音；可在 6 万句级的翻译文件里写 voice 语句，编译会从几分钟变成半小时以上。改用 `$ voice("…")` 函数调用（不进翻译单元，各语言共用），翻译块只放台词。
 - 多个文件各写一份 `translate <语言> strings`，同一句 old 重复定义会直接报错。人名、选项这类短串更好的做法是生成时把两种语言都带上、运行时按当前语言挑，也能避免「同名不同人」的映射错误。
 - 多语言字体用 `translate <语言> style <样式>: font …`：切换语言时 Ren'Py 先还原 init 时的样式再套 translate。只在 Python 里按语言选字体、但 say / 历史 / 确认框的样式写死一种字体，会让日文、繁中正文都用简中字形。
+- **某句译文留空时不要生成空的 `translate` 块**：不生成就会自动显示原文，不会出现空白对话框。AI 补译分批落地、部分语言暂缺译文时尤其要这样。
 
 ## 渲染与图像预测
 
 - **网页版视频全黑**：Transform 里显式 `nearest False` 时，网页版视频纹理整片黑。复位采样用 `nearest None`。
-- **网页版首屏/后续图每张先显示占位图或翻页后才请求**：见上文「渲染与图像预测」的预取条目；并在目标平台 SDK 版本（如 8.5.3）的 `web_build` 里验证 `game.zip` 内首包图像与 `renpyweb_remote_files.txt` 远程清单。
 - 点采样（`nearest True`、关 mipmap、`subpixel False`）只给立绘和静态背景；动态缩放、视频、粒子、遮罩过渡不要用。
 - 无头 / 软件渲染器下，ImageDissolve、混合模式、整屏 alpha 等 GL 效果全部降级，看起来对不代表 GL 下对——效果类问题要用真实 GL 验证（离屏窗口）。
 - **自定义着色器取不到 sampler2D 统一量**（ShaderError / KeyError）：查表类滤镜改成多项式系数，用 vec4 统一量传入。
 - **`AlphaMask` 只用遮罩的 alpha**：灰度遮罩图（不透明 RGB）先把红通道写进 alpha：`im.MatrixColor(Image(mask), im.matrix(0,0,0,0,1, 0,0,0,0,1, 0,0,0,0,1, 1,0,0,0,0))`（ImageDissolve 内部也是这么做的）。
 - `Displayable.visit()` 要返回 displayable 列表，返回路径字符串会出错。
 - **每张新图都卡一下 / 网页版每张图都先糊后清**：Ren'Py 只预测原生 `show` / `scene` 语句和界面（往后看 `config.predict_statements` = 32 条）。画面由 `$ 运行时函数(...)` 驱动时预测器什么都看不到，每张图都是显示那一刻才加载；网页版图片按需下载，没下完先显示 `_placeholders/` 里的低分辨率占位图（马赛克），下完再换。做法：在 `config.predict_callbacks`（每次交互都跑；网页端空闲帧几乎不进 expensive 那条路）里从当前语句往后走几句台词，把后面 `$` 语句的字面量参数解析成图片文件，交给 `renpy.display.predict.displayable()`；或者把运行时调用做成带 `predict` 的自定义语句。只做预测，不执行剧本代码。resolver 要调用运行时自己的「名字 → 文件」函数、返回和运行时同一种 displayable（缓存键才对得上），且不能带 `renpy.image_size` 这类同步解码。用 `config.debug_image_cache` 跑同一段剧情比较 `Total Miss` 条数来验证（六部作品实测正篇与回想的剧情图 miss 从几十到两百多降到 0–3；网页端合成工程先糊后清 64/64 → 2/64）。现成的通用实现：`scripts/renpy_predict/`（`port_predict.rpy` + 每作一个 resolver）。**回想（`renpy.call_replay`）是嵌套上下文**：SDK 的预测协程在 `len(contexts) >= 2` 时不调 `config.predict_callbacks`，只预测父上下文的画面，所以只挂这两个回调的话回想里等于没预测（实测某回想 30 句 miss 9 条，自动推进还极慢）；要另外包一层 `config.predict_statements_callback`（任何上下文每次交互都会调），嵌套时在那里做同一步。包这一层的 `init` 优先级不能超过 999：超出 −999…999 的范围 lint 会报 error。
+- **网页版语音翻到那一句才开始下载**：生成器产出「每句之后几条语音」的前瞻表，在 `screen say` 的 `on "show"` 里对还不在内存文件系统里的文件调 `renpy.webloader.enqueue(relpath, "voice", None)`（只在 `renpy.emscripten` 下）。**三个参数都是必填**（8.5.2 / 8.5.3）；队列里的语音超过 `config.predict_statements` 条后，新的会被丢掉，所以只提前取几条。`Function` 调用的函数必须返回 `None`，返回别的值会直接结束当前交互。图片用上一条的预测，不要另做一套。
 - **网页版提前下好的图偶尔又变回占位图**：下载完成后 SDK 只把缓存里的占位图作废，要等下一次预测 / 显示才解码真图；真文件约 70 秒后从内存文件系统删除，但删除循环写在 `process_downloaded_resources` 的 `if not queue: return` 之后，只在还有别的下载没完成时才跑。所以平时慢慢读不会丢图；「一句停很久 + 期间有下载一直没完成（大 BGM、卡住的请求）」时才会。包一层 `renpy.exports.flush_cache_file`：作废之后立刻对那几个缓存项 `renpy.display.im.cache.get(图, predict=True, texture=True)`（实测这种情形 1/64 → 0/64，不增加卡顿）。
 
 ## 发行包
@@ -252,6 +260,7 @@
 - **`init` 优先级超出 −999…999，lint 报 error**：`init 1900 python:` 能运行，但 `renpy.py <工程> lint --error-code` 报「The init priority (1900) is not in the -999 to 999 range」并返回 1。想「最后执行」就用 `init 999`，别的文件里要在它之后的设置挪到 999 之前。
 - **尺寸写成浮点数变成「倍数」**：`xysize (450.0, 48.0)`、`Transform(xysize=(w, h))` 里的 float 表示可用空间的比例，不是像素。生成器把 `w * 1.5` 原样写出去，嵌套几层后尺寸变成无穷大，放置时报 `cannot convert float NaN to integer`。像素尺寸一律写 `int`（`pos`/`anchor` 同理）。
 - **对图层做 blur 时透明区域出灰色棋盘格**：`show layer master at Transform(blur=…)` 时，画面上没被任何图盖住的透明区（例如加左右黑边的 4:3 CG 两侧）会被渲染成不透明的灰色棋盘格。有黑边的图下面先 `scene black` 垫一层不透明底。
+- **层上的整体特效**：`show layer <层> at <ATL>` 做震动 / 模糊 / 着色最省事。ATL `function` 用模块级类（可 pickle），偏移叠加在该对象原位置的变换上，不要覆盖。层上的 `blur` 在 GL 下可用（透明区域的棋盘格见上一条）；`matrixcolor` 没有 `InterpolateMatrix`，要插值就让 `TintMatrix` 的颜色本身线性变化。帧横排的长图做逐帧动画：ATL `crop` + `block:` / `repeat`，帧宽 = 图宽 / 帧数。
 - **`config.skipping = "fast"` 不执行台词**：它直接跳到下一个选项，爬行器用它会「0 句、0 报错」地假通过。全剧本爬行用 `config.skipping = True`，并统计每个场景实际执行了几句。
 - **菜单里的 `Jump` 留在菜单上下文**：从游戏菜单（ShowMenu 打开）里跳到剧情 label，要用 `renpy.jump_out_of_context(label)`；直接 `Jump` 会让剧情在菜单的上下文里继续跑。
 - **别用 shell stdin 传中文源码**：PowerShell / 管道会把中文写成 `?`；用编辑器的 UTF-8 写文件，或先写 UTF-8 临时文件再让 Python 读取拼接。

@@ -4,7 +4,7 @@ English | [简体中文](README.zh-CN.md)
 
 An [Agent Skill](https://agentskills.io) that guides AI coding agents (Claude Code and others) through porting galgames / visual novels from their original engine to a native Ren'Py project, and packaging it for desktop, mobile and the web.
 
-It distills full ports of fifteen titles across seven engines: YU-RIS (one title, 198 chapters and multi-track H-scene voice), QLiE (six titles in one series), Entis GLS / Cotopha (one title), KiriKiri Z (three titles, including four-language KAGEX and KAGEnvironment Steam FullHD builds), Leaf LFScript (one title), Artemis (one title) and KaGuYa ADV (two titles, Pure×Holic / Mama×Holic, including MAP branching routes and affection systems).
+It distills full ports of fifteen titles across seven engines: YU-RIS (one title, 198 chapters and multi-track H-scene voice), QLiE (six titles in one series), Entis GLS / Cotopha (one title), KiriKiri Z (three titles, including four-language KAGEX and KAGEnvironment Steam FullHD builds), Leaf LFScript (one title), Artemis (one title) and KaGuYa ADV (two titles, including map-based routes and affection systems).
 
 > The skill body (`SKILL.md`, references, templates) is written in Chinese. The description includes English keywords, so it triggers on English requests as well, and agents can read it either way.
 

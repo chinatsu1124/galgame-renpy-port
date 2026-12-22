@@ -7,7 +7,8 @@
 - 每次发版：`config.version` → 更新日志 → 进度总览；安卓 `numeric_version` 同步递增。
 - 文件名建议 `游戏名-v版本-平台.扩展名` + `SHA256SUMS.txt`。
 - 手机桌面只显示 5～6 个字：安卓 `android.json` 的 `name` 和 iOS「添加到主屏幕」名用短名；电脑窗口标题 / 网页 `<title>` 用完整 `config.name`。
-- **按目标发布平台登记的 Ren'Py 版本做网页版验证**：平台按登记版本（如 8.5.3）构建，即使本地工程/SDK 已用 8.6.2，也要用登记版本的 SDK 跑一次 `web_build` + 无头 Chrome 实测；8.5.3 有已知的看门狗时序 bug（见 [renpy-pitfalls.md](renpy-pitfalls.md)「启动流程与标题」）。`web_build` 会覆盖工程 `.rpyc`，切回 8.6.2 测试/打包前删除全部 `.rpyc` 与 `game/cache/*`。
+
+- **用实际发布的那一版 SDK 验证网页版**：托管站可能按作品登记的版本构建，和本机 SDK 不同，引擎行为也会不同（例子见 [renpy-pitfalls.md](renpy-pitfalls.md)「Possible infinite loop」）。在工程的**副本**里用那一版 `web_build`，再用无头浏览器进标题、走关键流程；不要在原工程里来回切版本，更不要为此删原工程的 `.rpyc`（旧存档靠它读回）。
 
 ## 构建环境
 
@@ -44,6 +45,7 @@
 - **APK 不支持 ZIP64，上限 4 GB**（`apksigner` 拒签 `ZIP64 APK not supported`）。超过的作品不要为安卓降画质，改成「小 APK + 游戏内下载素材包」：素材打成 RPA 包，首次启动在游戏里下载到 `$ANDROID_PUBLIC/game/`，Ren'Py 安卓会自动挂载。模板和接入步骤见 [../scripts/renpy_android/README.md](../scripts/renpy_android/README.md)。
   - **接入后先在桌面验两件事**：① 复制一份去掉 images / audio / movie 的工程，用 `ADL_SIMULATE` 启动，确认直接进下载页、不报错（init 期读了素材的话这里会崩）；② 真实打出素材包放进这份工程的 `game/`，从素材包跑一段剧情，并核对包内文件数等于源目录文件数。
   - 素材在 4 GB 以内也可以走这条路：完整 APK 3 GB 以上下载和安装都容易失败，小 APK 以后更新也只换几十 MB。
+- **自己用 Python 写 / 改 APK 或素材 zip 时，2 GiB 就会悄悄变成 ZIP64**：`zipfile` 的模块常量 `ZIP64_LIMIT` 默认是 `(1 << 31) - 1`，包体或偏移一过 2 GiB 就写 ZIP64 结尾记录，`zipalign` / 安卓解包库不认。标准 ZIP32 的偏移和大小是无符号 32 位，本来能到 4 GiB：组装前把 `zipfile.ZIP64_LIMIT` 调到 `0xFFFFFFFF - 1`，并用 `allowZip64=False` 打开，超限时让它报错而不是悄悄写 ZIP64。**条目数也有上限**：ZIP32 最多 65535 个条目，算上壳、签名文件和对齐开销；切片很多的素材（分块 PNG 之类）先在安卓暂存副本里按原画布合成成单图，PC 版保留原件。走 RAPT 官方构建的工程碰不到前一条，但条目数一样受限。
 - **签名密钥一旦发布就永远不换**：换了用户只能卸载重装（存档也没了）。新作品第一次打包时生成，立即离线备份；打包脚本找不到密钥时应报错停止，而不是自动生成新的。
 - 密钥和 SDK 路径必须纯 ASCII（中文 / 空格会让 Gradle 签名出错）。
 - 工程里的 `android.json` 保持 `update_keystores=false`，在暂存副本里改成 `true`（否则 Gradle「Cannot convert 'null' to File」）。
@@ -144,8 +146,9 @@ init python:
   - 语音放在 `game/audio/voice/` → 被当成 music，永不释放，边玩边攒（几百 MB 语音就是几百 MB 内存）。**把 `+ voice game/audio/voice/**` 写在 `+ music game/audio/**` 前面不能解决**：打包器（`launcher/game/web.rpy` 的 `ProgressiveFilter.filter`）对每个音频文件先只拿 music 类规则去匹配，第一条匹配的 music 规则是 `+` 就归 music，voice 规则根本轮不到。正确写法是在 `+ music …` 前面加一条 `- music <语音目录>/**`。用真实打包器在小工程上验证过；十二部作品曾全部写错，每部有几千到几万个语音文件被归成 music。`voice` 语句预测到的语音本来就按 voice 排队，受影响最重的是用 Python 函数播语音的工程。
   - 音频放在 `game/audio` 和 `game/voice` 之外 → 全部打进 game.zip（曾出现 256MB / 733MB 的 game.zip，iOS 和部分国产浏览器下载失败）。
 - 模板见 [../templates/progressive_download.txt](../templates/progressive_download.txt)：语音目录先 `- music` 排除再 `+ voice`；标题画面首屏要用的图和 BGM 可以留在 game.zip（`-`）避免闪占位图。
-- 首包瘦身经验（实测从 83.2 MiB 降到约 50 MiB）：地图/好感度等非首屏大图（`ui/map/**`、`ui/favor/**`）改为远程图片；SE（`game/audio/se/**`）同样先 `- music` 排除再 `+ voice`（播放后释放）；普通 BGM 只把标题 BGM01 留首包，其余 `- music` 远程。首包只保留标题/对话/存读档/设置/鉴赏界面等首屏必需图与标题音乐。
-- 每次构建后核对归类：`game.zip` 里的 `game/renpyweb_remote_files.txt` 每两行是「路径 + 类型」，语音目录下不应有 `music`。把这条做成静态检查（复刻 `filters_match` + `distribute.match` 逐个文件算），比靠人记规则顺序可靠；同时写一个 `validate_progressive.py` 校验首包保留媒体/远程分类与大小。
+- **首包瘦身**：只留标题、对话框、存读档、设置的图和标题 BGM；地图、好感度这类非首屏大图、其余 BGM、音效都改成按需下载（音效同样先 `- music <目录>/**` 再 `+ voice <目录>/**`，播完就释放）。一部作品实测 83 MiB → 约 50 MiB。标题按钮会预测它要打开的界面，图已移出首包时，一到标题就会触发上百个下载；这些图要么留在首包，要么不让标题按钮预测。
+- 每次构建后看一眼 `game.zip` 大小（几十 MB 为宜）。
+- 每次构建后核对归类：`game.zip` 里的 `game/renpyweb_remote_files.txt` 每两行是「路径 + 类型」，语音目录下不应有 `music`。把这条做成静态检查（复刻 `filters_match` + `distribute.match` 逐个文件算），比靠人记规则顺序可靠。
 
 ### 首包与启动内存（iOS 被杀的主因）
 

@@ -6,6 +6,7 @@
 |---|---|---|
 | `common/` | `make_icons.py`、`check_icons.py` | 各平台图标：生成（主视觉方形裁切 + logo 放安全区；`--fill-missing` 只补缺的）与发布前检查（齐全、不是 Ren'Py 默认图、web-icon 正方形且 ≥512，可查 APK） |
 | | `gl_run.py`、`noop_editor.edit.py` | 离屏 GL 冒烟启动器（Windows）：窗口放屏幕外、不抢焦点、哑音频，`KEY=VAL` 作为环境变量传给游戏；需设置 `RENPY_SDK`。返回码 0 正常 / 124 超时 / 2 新 traceback / 1 `SMOKE-FAIL` / 3 进程非 0；`noop_editor.edit.py` 防止出错时在桌面弹记事本（自动设置） |
+| | `gl_run_private.py` | 同 `gl_run.py`，但起在 `CreateDesktop` 建的私有桌面上，给「窗口大于屏幕」的工程用（Ren'Py 会缩小居中窗口、忽略离屏位置，普通离屏冒烟会闪窗）；运行期间校验默认桌面上没有子进程树的窗口，有则返回码 9 |
 | | `match_glyph.py` | 字体识别 / 校验：候选字体逐字在参考图（按钮图、字库图集、识字体网站的预览图）里找位置后打分，可模拟加粗 / 柔化；同款 0.97–0.99、不同款约 0.92（`--dump` 出叠图）；另需 numpy、scipy |
 | | `win_bg_probe.py` | 在后台运行原版 exe 截图：窗口挪到屏幕外、PostMessage 输入、PrintWindow 截图，`--vsize` 按虚拟分辨率换算点击坐标；后台鼠标 / 滚轮消息常被忽略而键盘消息有效，窗口被完全遮挡时 PrintWindow 不再刷新（见 verification 5c） |
 | | `ui_state_probe.py` | JSON 状态脚本驱动原版 / Ren'Py 窗口：`move` / `click` / `rightclick` / `key` 加 `wait_ms`，每步自动截图；按 `--vsize` 换算坐标。默认后台 PostMessage；后台鼠标无效时先试键盘导航，仍不行就停下报告。`--real-mouse --onscreen` 仅限用户在场并明确同意时使用。用于 hover、选中、翻页、最后一帧等状态矩阵截图 |
@@ -26,6 +27,7 @@
 | `renpy_accept/` | `zz_port_accept.rpy`、`port_accept_impl.py`、`install_accept.py`、`contact_sheet.py` | 通用验收爬行器：真实启动、真实输入把每个界面点一遍（桌面 / 触屏），找出「没有标题」「点了没反应」「触屏退不出」「抛异常」「回标题 BGM 不对」，API + 界面存读档往返；存档目录隔离、不碰用户档；截图拼总览图 |
 | | `port_gate.py` | 交付 / 发布闸门：lint → 项目静态检查 → 爬行（桌面 + 触屏）→ 断言冒烟，通过时记内容哈希（`gate_ok.json`），发布脚本用 `--verify` 拒绝改过没重验的成品。见目录里的 README（含反向测试） |
 | `selfcheck/` | `selfcheck.py`、`test_selfcheck.py` | 交付 / 投稿前自检，一条命令：Ren'Py 8.5 / 8.6 工程的通用静态检查（版本、.rpy 与 .rpyc 一致、存档目录、按钮内边距、默认进度条、ATL 闭包、网页视频 nearest、网页版不可用的 Python 模块、回调里直接读 default 变量、guisupport、开发文件进包、keymap、函数名覆盖、履历长度、菜单切换音效、触屏退出、call from、.rpa、素材缺失、按需下载规则、图标、需人工审查的代码、包卫生）+ 可选 `--sdk … --lint --smoke`（在临时副本上跑，不改工程）；TyranoScript 工程的轻量检查；旧版 Ren'Py 只提示升级。输出 `selfcheck.md` + `selfcheck.json`，退出码 0 全过 / 1 有失败 / 2 用法错误 / 3 旧版。只用标准库；`python3 test_selfcheck.py` 跑自带测试 |
+| `renpy_text/` | `text_split.rpy`、`README.md` | 逐字显示的 `line_overlap_split` 自动计算：量字体真实墨迹，把切线设在相邻两行之间；多语言字体、第一次交互时计算、切语言后写回。负行距或带描边的对白样式都要接；见目录里的 README |
 | `renpy_android/` | `android_packs.py`、`android_dl.py`、`android_dl.rpy` | 超过 4 GB 的作品：小 APK + 首次启动在游戏里下载 RPA 素材包（确定性打包、断点续传、校验、多镜像），见目录里的 README |
 | `renpy_web/` | `patch_web_cache.py` | 替换 Ren'Py 网页版的 service worker：初始包和按需下载的素材存进 Cache Storage，条件请求确认 |
 | | `patch_web_index_ios.py` | 网页版 index.html 的 iOS 修正：主屏幕布局、不透明图标、短名、转屏比例；外壳提示按浏览器语言显示 |
