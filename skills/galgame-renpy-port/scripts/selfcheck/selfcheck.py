@@ -741,24 +741,37 @@ def ck_features(ctx, c, det):
 
 
 def ck_save_directory(ctx, c):
-    found, override = [], []
+    found, override, early, late = [], [], [], []
     for rel in ctx.P.game((".rpy", ".rpym", ".py")):
         if rel.startswith("game/tl/"):
             continue
+        top = ""
         for i, line in enumerate(ctx.P.lines(rel)):
             s = line.strip()
-            if s.startswith("#"):
+            if not s or s.startswith("#"):
                 continue
+            if not line[0].isspace():
+                top = s
             m = re.search(r"config\.save_directory\s*=\s*(?:_\(\s*)?(None|['\"]([^'\"]*)['\"])", line)
             if m:
                 found.append((rel, i + 1, m.group(2)))
+                if m.group(2):
+                    stage = s if s.startswith("define") else top
+                    (early if re.match(r"define\b|python\s+early\b", stage) else late).append(found[-1])
             if re.search(r"\bconfig\.savedir\s*=", line) and not ctx.dev_only(rel):
                 override.append((rel, i + 1, s[:80]))
     vals = [x for x in found if x[2]]
+    moved = [x for x in late if x[2] not in {e[2] for e in early}]
     if not vals:
         where = found[0] if found else (None, None, None)
         c.fail("没有设 config.save_directory（或设成了 None）：网页版和桌面版存档会落进默认目录，可能和别的作品混在一起",
                where[0], where[1], fix='在 options.rpy 里写 define config.save_directory = "<作品名>-<一串数字>"（全平台唯一）')
+    elif not early:
+        c.fail("config.save_directory 写在 init 阶段，晚于 Ren'Py 定下存档位置：网页版存档会落在 game/saves，刷新就丢",
+               vals[0][0], vals[0][1], fix=f'改成顶格的 define config.save_directory = "{vals[0][2]}"（名字别变）')
+    elif moved:
+        c.fail(f'init 阶段又把 config.save_directory 改成 "{moved[0][2]}"：这时存档位置已按 "{early[0][2]}" 定下，改了不生效',
+               moved[0][0], moved[0][1], fix="删掉这一处，只留顶格的 define；已经发布过的作品保留玩家存档实际所在的那个名字")
     else:
         c.ok()
         c.note = "save_directory = " + ", ".join(sorted({x[2] for x in vals}))
