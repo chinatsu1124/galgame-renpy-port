@@ -10,7 +10,7 @@
 | `*.arc`（魔数 `LINK6`）+ `params.dat` + `message.dat` | KaGuYa ADV | [engine-kaguya.md](engine-kaguya.md) |
 | `*.arc` + `Rio.arc` / `*.ws2` | AdvHD / Willplus | GARbro 支持封包 |
 | `*.pfs`、`*.ast`、`*.ipt` | Artemis | 剧本是 Lua 系明文 |
-| `Scene.pck`、`Gameexe.dat`、`*.ss` | SiglusEngine | 剧本是字节码 |
+| `Scene.pck`、`Gameexe.dat`、`*.ss` | SiglusEngine | 剧本是字节码，见 [engine-siglus.md](engine-siglus.md) |
 | `nscript.dat`、`arc.nsa` | NScripter / ONScripter | 剧本明文 + 简单异或 |
 | `*.ypf`、`*.ybn`（YSTB），`.png` 实际是 YCG | YU-RIS | [engine-yuris.md](engine-yuris.md) |
 | `UnityPlayer.dll` + `<游戏>_Data/`（`*.assets`、`*.resS`、`Managed/` 或 `GameAssembly.dll`） | Unity（剧情框架另认：Naninovel、Fungus、宴、自研） | [engine-unity.md](engine-unity.md)（整理自外部教程，没有亲自移植过） |
