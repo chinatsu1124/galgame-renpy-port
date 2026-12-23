@@ -289,6 +289,14 @@ class TestRenpyBroken(Base):
         rc, js, _ = self.run_check(self.broken("sdlate", {"game/options.rpy": late}), expect=1)
         self.assert_only_fail(js, "save-directory")
 
+    def test_late_save_directory_override(self):
+        late = '\ninit python:\n    config.save_directory = "%s"\n'
+        opt = OPTIONS + late % "another-dir-1700000001"
+        rc, js, _ = self.run_check(self.broken("sdover", {"game/options.rpy": opt}), expect=1)
+        self.assert_only_fail(js, "save-directory")
+        same = OPTIONS + late % "selfcheck-fixture-1700000000"
+        self.run_check(self.broken("sdsame", {"game/options.rpy": same}), expect=0)
+
     def test_secret_file(self):
         rc, js, _ = self.run_check(self.broken("key", {"android.keystore": b"\x00secret"}), expect=1)
         c = self.assert_only_fail(js, "hygiene")
