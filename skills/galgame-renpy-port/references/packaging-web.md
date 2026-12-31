@@ -46,6 +46,12 @@
   - **接入后先在桌面验两件事**：① 复制一份去掉 images / audio / movie 的工程，用 `ADL_SIMULATE` 启动，确认直接进下载页、不报错（init 期读了素材的话这里会崩）；② 真实打出素材包放进这份工程的 `game/`，从素材包跑一段剧情，并核对包内文件数等于源目录文件数。
   - 素材在 4 GB 以内也可以走这条路：完整 APK 3 GB 以上下载和安装都容易失败，小 APK 以后更新也只换几十 MB。
 - **自己用 Python 写 / 改 APK 或素材 zip 时，2 GiB 就会悄悄变成 ZIP64**：`zipfile` 的模块常量 `ZIP64_LIMIT` 默认是 `(1 << 31) - 1`，包体或偏移一过 2 GiB 就写 ZIP64 结尾记录，`zipalign` / 安卓解包库不认。标准 ZIP32 的偏移和大小是无符号 32 位，本来能到 4 GiB：组装前把 `zipfile.ZIP64_LIMIT` 调到 `0xFFFFFFFF - 1`，并用 `allowZip64=False` 打开，超限时让它报错而不是悄悄写 ZIP64。**条目数也有上限**：ZIP32 最多 65535 个条目，算上壳、签名文件和对齐开销；切片很多的素材（分块 PNG 之类）先在安卓暂存副本里按原画布合成成单图，PC 版保留原件。走 RAPT 官方构建的工程碰不到前一条，但条目数一样受限。
+- **自己拼装 APK 清单时不能删 `WAKE_LOCK`**：Ren'Py 启动时无条件调用 `android.wakelock(True)`，没有这个权限就抛 `SecurityException`，一打开就退。它是普通权限，不弹窗。校验脚本里要求它必须存在。
+- **「能构建、能签名」不等于能玩**：每次改安卓流程都要装进设备或模拟器，走完「打开 → 下载素材 → 自动重启 → 标题 → 第一段剧情」。没有真机时可以用无窗口静音的 x86_64 模拟器：`emulator -no-window -no-audio -gpu swiftshader_indirect -feature GLESDynamicVersion`；旧镜像不加最后一项只有 ES2，Ren'Py 建不了画面。
+- **素材下载页的三个坑**（都是真机流程走一遍才会发现）：
+  - 素材移入目标目录不要只靠 `renameat2(RENAME_NOREPLACE)`：Android 10 及更早的系统库没有它，旧内核返回 `ENOSYS`。不可用时先查重名，再普通改名。
+  - 如果用 `config.label_overrides` 把 `_start` 改道到下载页，作品的 `default` 变量还没建立，作品挂的 `start_interact_callbacks` 等回调、常驻画面一读变量就 `NameError` 退出。未就绪时把这些列表清空，下完 `utter_restart` 会恢复。
+  - 作品可能进游戏后才设置中文字体，下载页就是一片方块。让下载页自带字体最稳：SDK 的 `sdk-fonts/SourceHanSansLite.ttf` 约 2.9 MB，但缺少「·」等字符，用前先对照 cmap。
 - **签名密钥一旦发布就永远不换**：换了用户只能卸载重装（存档也没了）。新作品第一次打包时生成，立即离线备份；打包脚本找不到密钥时应报错停止，而不是自动生成新的。
 - 密钥和 SDK 路径必须纯 ASCII（中文 / 空格会让 Gradle 签名出错）。
 - 工程里的 `android.json` 保持 `update_keystores=false`，在暂存副本里改成 `true`（否则 Gradle「Cannot convert 'null' to File」）。
